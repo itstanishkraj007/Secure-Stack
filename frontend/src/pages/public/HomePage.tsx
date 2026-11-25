@@ -1,436 +1,420 @@
+import {
+  ArrowRight,
+  Building2,
+  ChevronRight,
+  Clock,
+  FileCheck2,
+  Layers,
+  Lock,
+  Scale,
+  ShieldCheck,
+  UserCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ShieldCheck,
-  Building,
-  UserCheck,
-  FileCheck2,
-  Clock,
-  ArrowRight,
-  Lock,
-  ChevronRight,
-  Scale,
-  Layers,
-  FileText,
-  Award,
-  Shield,
-  Sparkles,
-} from 'lucide-react';
-import PublicHeader from '../../components/public/PublicHeader';
 import PublicFooter from '../../components/public/PublicFooter';
-import { AicteEmblem } from '../../components/common/AicteLogo';
+import PublicHeader from '../../components/public/PublicHeader';
+import { useAccessibility } from '../../context/AccessibilityContext';
 
 export default function HomePage() {
   const [selectedFaq, setSelectedFaq] = useState<number | null>(0);
+  const { t } = useAccessibility();
 
   const faqs = [
     {
       q: 'What is the statutory requirement for Fixed Deposit Receipts (FDRs) under AICTE?',
-      a: 'Per Chapter 1 of the AICTE Approval Process Handbook (APH), all approved technical institutions must create and pledge a fixed deposit receipt in joint lien with the Regional Officer (AICTE) as a permanent security deposit guaranteeing operational compliance and student welfare.',
+      a: 'Per Chapter 1 of the AICTE Approval Process Handbook (APH), all approved technical institutions must create and pledge a Fixed Deposit Receipt in joint lien with the Regional Officer (AICTE) as permanent security deposit guaranteeing operational compliance and student welfare.',
     },
     {
-      q: 'How does the Secure Stack Automated Reconciliation engine prevent deposit fraud?',
-      a: 'The portal performs independent triple-source reconciliation: comparing the institution submitted values against automated OCR extracted text (Tesseract) and authoritative core banking system (CBS) / Account Aggregator responses. Discrepancies in principal, lien status, or maturity are auto-routed to regional officer scrutiny.',
+      q: 'How does the Secure Stack reconciliation engine prevent deposit discrepancies?',
+      a: 'The portal executes deterministic triple-source reconciliation: comparing institution-submitted values against PDF/OCR extracted fields (PyMuPDF + Tesseract) and core banking / Account Aggregator schemas. Principal, lien status, or maturity mismatches automatically route to Regional Scrutiny.',
     },
     {
       q: 'What happens when an instrument approaches its maturity date?',
-      a: 'The Automated Lifecycle Watchdog triggers sequential notifications at T-90, T-60, T-30, T-15, and T-0. If not renewed or extended by the institution, automated policy holds prevent unauthorized withdrawal and notify state regulatory bodies.',
+      a: 'The Automated Lifecycle Watchdog triggers deterministic notices at T-90, T-60, T-30, T-15, and T-0. Any continuity gap across parent-child FDR renewals triggers an automatic hold prior to settlement authorization.',
     },
     {
       q: 'Can an individual officer authorize the release of an FDR deposit alone?',
-      a: 'No. Release authorization enforces a strict multi-cell clearance gate workflow requiring independent clearance sign-offs from Scrutiny Cell, Public Grievance Redressal Cell (PGRC), Vigilance Division, Finance/Grants, and Legal Cell before a digital Bank NOC can be signed.',
+      a: 'No. Release authorization enforces a strict sequential 5-cell clearance workflow requiring independent certifications from Scrutiny, PGRC, Vigilance, Finance/Grants, and Legal NOC cells enforced by Apache Casbin RBAC before generating a Bank NOC PDF.',
     },
     {
-      q: 'How does the portal guarantee audit integrity against insider alteration?',
-      a: 'Every administrative action, check outcome, and gate transition is recorded into an append-only cryptographic ledger where each event hash incorporates the previous event hash: SHA256(previous_hash || canonical_payload). Any database alteration invalidates the entire mathematical chain.',
+      q: 'How does the portal detect insider alteration of historical records?',
+      a: 'Every submission, verification outcome, and gate clearance appends to a SHA-256 hash chain linking previous_hash and canonical event fields. System auditors verify every sequential block from genesis upward.',
+    },
+  ];
+
+  const rules = [
+    {
+      code: 'RULE-02 • Table 1.4 APH',
+      tag: 'STATUTORY SLAB',
+      title: 'Security Deposit Amount Determination',
+      body: 'Mandates deposits from ₹15 Lakhs to ₹75 Lakhs by program category (Engineering, Management, Pharmacy, Polytechnic) and 1.25x–1.5x leased-land multipliers under Clause 1.9.',
+      tone: 'border-emerald-300 bg-white',
+      badge: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    },
+    {
+      code: 'RULE-03 • Clause 2.22',
+      tag: 'JOINT LIEN',
+      title: '8 to 10 Year Lock-In & Joint RO Lien Mandate',
+      body: 'FDRs must stand in joint names of the institution society and the AICTE Regional Officer, with an irrevocable non-encumbrance clause preventing liquidation without Council NOC.',
+      tone: 'border-emerald-300 bg-white',
+      badge: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+    },
+    {
+      code: 'RULE-04 • Clause 2.22(h)/(i)',
+      tag: 'STATUTORY PENALTY',
+      title: 'Missing EoA & Unapproved Closure Deductions',
+      body: 'Missing Extension of Approval (EoA) triggers deterministic 10% principal deduction under Clause 2.22(h), while unapproved closure applies 50% forfeiture under Clause 2.22(i).',
+      tone: 'border-amber-300 bg-amber-50/40',
+      badge: 'border-amber-400 bg-amber-100 text-amber-950',
+    },
+    {
+      code: 'RULE-07 • Multi-Cell Clearance',
+      tag: 'RELEASE GATE',
+      title: 'Mandatory PGRC & Vigilance Certification',
+      body: 'FDR closure requires verified electronic certification across all five sequential bureaus confirming zero unresolved student fee disputes or vigilance inquiries.',
+      tone: 'border-slate-300 bg-white',
+      badge: 'border-sky-300 bg-sky-50 text-sky-900',
     },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
+    <div className="flex min-h-screen flex-col bg-[#F8FAF9]">
       <PublicHeader />
 
-      {/* 1. Official Notification Ticker */}
-      <div className="bg-amber-50/70 border-b border-amber-200/80 py-2 px-5 sm:px-8 text-xs text-amber-900 flex items-center justify-between">
-        <div className="max-w-7xl mx-auto w-full flex items-center gap-2.5 overflow-hidden">
-          <span className="bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full uppercase flex-shrink-0">
-            AICTE NOTIFICATION
-          </span>
-          <div className="truncate font-medium text-xs">
-            Mandatory annual verification of joint FDR liens for AY 2024-25 in progress under Clause 1.4 APH. Institutions must review pending scrutiny notices before 15 November 2024.
+      <main id="main-content" tabIndex={-1} className="flex-1">
+        {/* Statutory Notification Strip */}
+        <div className="border-b border-amber-300 bg-amber-50 px-5 py-2.5 text-xs text-amber-950 sm:px-8">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
+            <span className="rounded border border-amber-400 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-950">
+              AICTE STATUTORY NOTICE
+            </span>
+            <p className="m-0 max-w-[58ch] text-pretty text-xs font-medium text-amber-950">
+              Annual verification of joint FDR liens under Clause 1.4 APH 2024–27 is open. Institutions must
+              review pending regional scrutiny notices prior to settlement requests.
+            </p>
           </div>
         </div>
-      </div>
 
-      {/* 2. White-Dominant Modern Hero Section with Mint Highlights */}
-      <section className="bg-gradient-to-b from-white via-[#F8FAFC] to-[#F1F5F9] text-slate-900 py-16 px-5 sm:px-8 relative overflow-hidden border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-8 space-y-5">
-            <div className="inline-flex items-center gap-2 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold tracking-wider uppercase shadow-2xs">
-              <Shield size={13} className="text-[#10B981]" />
-              AICTE SMART GOVERNANCE INITIATIVE • SIH 2026
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-tight text-slate-900 font-sans">
-              Security Deposit & <span className="text-[#10B981]">FDR Management</span> Portal
-            </h1>
-
-            <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
-              An intelligent statutory platform automating Fixed Deposit Receipt intake, triple-source core banking
-              reconciliation, continuous maturity surveillance, and multi-cell clearance gating for India's technical educational institutions.
-            </p>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <Link
-                to="/login"
-                className="btn-primary text-xs sm:text-sm font-bold px-5 py-2.5 shadow-xs flex items-center gap-2"
-              >
-                <span>Access SDMS Portal</span>
-                <ArrowRight size={15} />
-              </Link>
-
-              <Link
-                to="/features"
-                className="btn-secondary text-xs sm:text-sm font-semibold px-4 py-2.5 flex items-center gap-1.5 shadow-2xs"
-              >
-                <Layers size={15} className="text-[#10B981]" />
-                <span>Architecture & Innovations</span>
-              </Link>
-            </div>
-
-            <div className="pt-3 flex flex-wrap items-center gap-6 text-xs text-slate-500 font-medium">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck size={16} className="text-[#10B981]" /> PAdES-B-LT LTV Signatures
-              </span>
-              <span className="flex items-center gap-1.5">
-                <FileCheck2 size={16} className="text-[#10B981]" /> Automated OCR Extraction
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Lock size={16} className="text-[#10B981]" /> SHA-256 Tamper-Evident Chain
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Login Gateway Card (Finovate White Style) */}
-          <div className="lg:col-span-4 card bg-white text-slate-900 p-6 shadow-xl border border-slate-200/80 rounded-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <UserCheck size={18} className="text-[#10B981]" />
-                <h3 className="font-bold text-sm text-slate-900">Official Portal Login</h3>
-              </div>
-              <span className="text-[10px] font-mono text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-bold">
-                AICTE SSO
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-500 my-3">
-              Select your designated administrative role to proceed to the authenticated workspace:
-            </p>
-
-            <div className="space-y-2 text-xs">
-              <Link
-                to="/login?role=INSTITUTION"
-                className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl hover:border-emerald-500 hover:bg-emerald-50/30 transition-all group shadow-2xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Building size={16} className="text-[#10B981]" />
-                  <div className="text-left">
-                    <div className="font-bold text-slate-900 group-hover:text-emerald-800">1. Technical Institution Desk</div>
-                    <div className="text-[11px] text-slate-500">Colleges & Polytechnics</div>
-                  </div>
-                </div>
-                <ChevronRight size={14} className="text-slate-400 group-hover:text-emerald-700" />
-              </Link>
-
-              <Link
-                to="/login?role=SCRUTINY"
-                className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl hover:border-emerald-500 hover:bg-emerald-50/30 transition-all group shadow-2xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <UserCheck size={16} className="text-[#10B981]" />
-                  <div className="text-left">
-                    <div className="font-bold text-slate-900 group-hover:text-emerald-800">2. Regional Scrutiny Officer</div>
-                    <div className="text-[11px] text-slate-500">WRO, SRO, NRO Scrutiny Cell</div>
-                  </div>
-                </div>
-                <ChevronRight size={14} className="text-slate-400 group-hover:text-emerald-700" />
-              </Link>
-
-              <Link
-                to="/login?role=EXECUTIVE"
-                className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl hover:border-emerald-500 hover:bg-emerald-50/30 transition-all group shadow-2xs"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Scale size={16} className="text-[#10B981]" />
-                  <div className="text-left">
-                    <div className="font-bold text-slate-900 group-hover:text-emerald-800">3. Fund Release Authority</div>
-                    <div className="text-[11px] text-slate-500">Drawing & Disbursing Officer (DDO)</div>
-                  </div>
-                </div>
-                <ChevronRight size={14} className="text-slate-400 group-hover:text-emerald-700" />
-              </Link>
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
-              <Link to="/login" className="text-xs text-emerald-700 font-bold hover:underline">
-                View All 5 Login Roles & Clearance Desks →
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. National Statistics Bar */}
-      <section className="bg-white border-b border-slate-200/80 py-6 px-5 sm:px-8 shadow-xs">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-          <div className="p-2 border-r last:border-r-0 border-slate-200">
-            <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">₹3,247.2 Cr</div>
-            <div className="text-xs text-slate-500 uppercase font-semibold mt-1">
-              Total Deposits Under AICTE Joint Lien
-            </div>
-          </div>
-          <div className="p-2 border-r last:border-r-0 border-slate-200">
-            <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-mono">1,847</div>
-            <div className="text-xs text-slate-500 uppercase font-semibold mt-1">
-              Approved Technical Institutions
-            </div>
-          </div>
-          <div className="p-2 border-r last:border-r-0 border-slate-200">
-            <div className="text-2xl sm:text-3xl font-extrabold text-[#10B981] font-mono">99.4%</div>
-            <div className="text-xs text-slate-500 uppercase font-semibold mt-1">
-              Automated Verification Precision
-            </div>
-          </div>
-          <div className="p-2">
-            <div className="text-2xl sm:text-3xl font-extrabold text-emerald-700 font-mono">Zero</div>
-            <div className="text-xs text-slate-500 uppercase font-semibold mt-1">
-              Unauthorized Deposit Encumbrances
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Five Core Platform Pillars */}
-      <section className="py-14 px-5 sm:px-8 max-w-7xl mx-auto w-full space-y-10">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <div className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider bg-emerald-50 px-3 py-0.5 rounded-full border border-emerald-200 w-fit mx-auto">
-            AICTE STATUTORY CAPABILITIES
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            End-to-End Governance for Security Deposit Lifecycle
-          </h2>
-          <p className="text-xs text-slate-500 leading-relaxed">
-            Built strictly in adherence with AICTE Approval Process Handbook guidelines, ReBIT financial schemas, and the DPDP Act 2023.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="card p-6 space-y-3.5 hover:shadow-md transition-all border border-slate-200/80 rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#10B981] flex items-center justify-center font-bold">
-              <FileCheck2 size={22} />
-            </div>
-            <h3 className="font-bold text-sm text-slate-900">1. OCR Field Extraction & Pre-Flight</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Institutions upload original bank receipts. PyMuPDF extracts structure while Tesseract captures 9 key fields
-              with confidence metrics. Uncertain fields require human officer confirmation before record creation.
-            </p>
-            <div className="text-xs text-emerald-700 font-semibold flex items-center gap-1 pt-1">
-              <span>Human-in-the-Loop Validation</span>
-            </div>
-          </div>
-
-          <div className="card p-6 space-y-3.5 hover:shadow-md transition-all border border-slate-200/80 rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
-              <ShieldCheck size={22} />
-            </div>
-            <h3 className="font-bold text-sm text-slate-900">2. Triple-Source Dual Reconciliation</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Reconciles submitted claims against visual OCR extraction and core banking adapter records.
-              Discrepancies in principal amounts, tenure, or lien clauses route immediately to the Regional Scrutiny desk.
-            </p>
-            <div className="text-xs text-amber-700 font-semibold flex items-center gap-1 pt-1">
-              <span>Zero-Blind-Pass Policy</span>
-            </div>
-          </div>
-
-          <div className="card p-6 space-y-3.5 hover:shadow-md transition-all border border-slate-200/80 rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <Clock size={22} />
-            </div>
-            <h3 className="font-bold text-sm text-slate-900">3. Automated T-Countdown Watchdog</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Escalates notices at T-90, T-60, T-30, T-15, and T-0. Tracks multi-year parent-child renewal lineage
-              to ensure zero coverage gaps while institutions maintain ongoing educational operations.
-            </p>
-            <div className="text-xs text-emerald-700 font-semibold flex items-center gap-1 pt-1">
-              <span>Continuous Coverage Surveillance</span>
-            </div>
-          </div>
-
-          <div className="card p-6 space-y-3.5 hover:shadow-md transition-all border border-slate-200/80 rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
-              <Scale size={22} />
-            </div>
-            <h3 className="font-bold text-sm text-slate-900">4. 5-Gate Sequential Clearance Hub</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Deposit release is locked until 5 independent cells (Scrutiny, PGRC, Vigilance, Finance, Legal)
-              certify zero outstanding encumbrance or student grievances. Includes candidate statutory penalty simulation.
-            </p>
-            <div className="text-xs text-blue-700 font-semibold flex items-center gap-1 pt-1">
-              <span>Multi-Stakeholder Gating</span>
-            </div>
-          </div>
-
-          <div className="card p-6 space-y-3.5 hover:shadow-md transition-all border border-slate-200/80 rounded-2xl">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center font-bold">
-              <Lock size={22} />
-            </div>
-            <h3 className="font-bold text-sm text-slate-900">5. Cryptographic SHA-256 Audit Trail</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Every decision, document ingress, and gate clearance is committed to an append-only hash chain.
-              System auditors can mathematically verify historical ledger integrity with one-click verification.
-            </p>
-            <div className="text-xs text-slate-700 font-semibold flex items-center gap-1 pt-1">
-              <span>Mathematically Tamper-Evident</span>
-            </div>
-          </div>
-
-          <div className="card p-6 space-y-3.5 bg-gradient-to-br from-emerald-50/70 to-teal-50/40 border border-emerald-200 rounded-2xl flex flex-col justify-between shadow-2xs">
-            <div className="space-y-2">
-              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                EXPLORE LIVE SYSTEM
-              </span>
-              <h3 className="font-bold text-sm text-slate-900">Demonstration Ready Prototype</h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Step through realistic Indian university test fixtures, test OCR ingestion, examine active discrepancies,
-                and inspect cryptographic chain checks.
-              </p>
-            </div>
-            <Link to="/login" className="btn-primary text-xs w-full justify-center mt-2 shadow-xs">
-              <span>Launch Demo Desks</span>
-              <ArrowRight size={13} />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. Regulatory Rules Register Section */}
-      <section id="regulations" className="bg-white border-y border-slate-200/80 py-14 px-5 sm:px-8">
-        <div className="max-w-7xl mx-auto space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-            <div>
-              <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider bg-emerald-50 px-3 py-0.5 rounded-full border border-emerald-200">
-                COMPLIANCE & STATUTE
-              </span>
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-2">
-                AICTE Regulatory Rules Register & Deposit Norms
-              </h2>
-              <p className="text-xs text-slate-500">
-                Summary of statutory rules governing technical institution security deposits
-              </p>
-            </div>
-            <div className="text-xs font-mono text-slate-600 bg-slate-50 border border-slate-200 px-3 py-1 rounded-full font-semibold shadow-2xs">
-              APH 2024-27 REGISTER
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div className="p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-2 border-l-4 border-l-[#10B981] shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-[#10B981]">RULE-02 • Table 1.4 APH</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  STATUTORY SLAB
-                </span>
-              </div>
-              <h4 className="font-bold text-slate-900 text-xs">Security Deposit Amount Determination</h4>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Mandates security deposit slabs ranging from ₹15 Lakhs to ₹75 Lakhs based on institution category
-                (Engineering & Technology, Management, Pharmacy, Architecture) and whether built on leased vs owned land.
-              </p>
-            </div>
-
-            <div className="p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-2 border-l-4 border-l-[#10B981] shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-[#10B981]">RULE-03 • Clause 2.22</span>
-                <span className="text-[10px] bg-emerald-50 text-emerald-800 font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  JOINT LIEN
-                </span>
-              </div>
-              <h4 className="font-bold text-slate-900 text-xs">8 to 10 Year Lock-In & Joint RO Lien Mandate</h4>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                FDRs must be created in joint names of the institution society and the designated AICTE Regional Officer,
-                with an irrevocable clause preventing liquidation, loan lien, or overdraft without express Council NOC.
-              </p>
-            </div>
-
-            <div className="p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-2 border-l-4 border-l-amber-500 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-amber-700">RULE-04 • Clause 2.22(h)</span>
-                <span className="text-[10px] bg-amber-50 text-amber-800 font-bold px-2.5 py-0.5 rounded-full border border-amber-300">
-                  CANDIDATE PENALTY
-                </span>
-              </div>
-              <h4 className="font-bold text-slate-900 text-xs">Statutory Penalty for Missing Extension of Approval</h4>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                Institutions failing to maintain continuous Extension of Approval (EoA) face a 10% statutory penalty
-                deducted from the principal deposit upon release, simulated in the portal before officer sign-off.
-              </p>
-            </div>
-
-            <div className="p-5 bg-slate-50/70 border border-slate-200 rounded-2xl space-y-2 border-l-4 border-l-blue-500 shadow-2xs">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-blue-700">RULE-07 • Multi-Cell Clearance</span>
-                <span className="text-[10px] bg-blue-50 text-blue-800 font-bold px-2.5 py-0.5 rounded-full border border-blue-200">
-                  RELEASE GATE
-                </span>
-              </div>
-              <h4 className="font-bold text-slate-900 text-xs">Mandatory PGRC & Vigilance Certification</h4>
-              <p className="text-xs text-slate-500 leading-relaxed">
-                FDR maturity or closure clearance requires written electronic certification that zero student fee disputes
-                or vigilance inquiries are pending against the technical campus.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. FAQ Accordion Section */}
-      <section id="faq" className="py-14 px-5 sm:px-8 max-w-4xl mx-auto w-full space-y-8">
-        <div className="text-center space-y-1.5">
-          <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider bg-emerald-50 px-3 py-0.5 rounded-full border border-emerald-200">
-            FREQUENTLY ASKED QUESTIONS
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
-            Frequently Asked Questions by Institutions & Officers
-          </h2>
-        </div>
-
-        <div className="space-y-3">
-          {faqs.map((faq, i) => {
-            const isOpen = selectedFaq === i;
-            return (
-              <div
-                key={i}
-                className="card border border-slate-200 rounded-2xl overflow-hidden transition-all shadow-2xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => setSelectedFaq(isOpen ? null : i)}
-                  className="w-full text-left p-4 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 transition-colors"
-                >
-                  <span className="font-bold text-xs sm:text-sm text-slate-900">{faq.q}</span>
-                  <span className="text-slate-400 font-bold text-sm">{isOpen ? '−' : '+'}</span>
-                </button>
-                {isOpen && (
-                  <div className="p-4 bg-slate-50 border-t border-slate-200 text-xs text-slate-600 leading-relaxed">
-                    {faq.a}
-                  </div>
+        {/* Clean Institutional White Hero */}
+        <section className="border-b border-slate-200 bg-white px-5 py-12 sm:px-8 sm:py-16">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-10 lg:grid-cols-12">
+            <div className="space-y-5 lg:col-span-7">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl">
+                {t(
+                  'AICTE Security Deposit & FDR Governance Portal',
+                  'एआईसीटीई सुरक्षा जमा और एफडीआर प्रबंधन पोर्टल',
                 )}
+              </h1>
+
+              <p className="max-w-[54ch] text-pretty text-base leading-relaxed text-slate-700">
+                {t(
+                  'Deterministic statutory platform managing Fixed Deposit Receipt intake, pyHanko PAdES verification, triple-source core banking reconciliation, maturity watchdogs, and multi-cell clearance gating.',
+                  'तकनीकी संस्थानों के लिए एफडीआर पंजीकरण, डिजिटल हस्ताक्षर जांच, बैंक मिलान, और 5-स्तरीय निकासी अनुमोदन प्रणाली।',
+                )}
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Link to="/login" className="btn-primary px-5 py-2.5 text-sm">
+                  <span>{t('Access SDMS Portal', 'एसडीएमएस पोर्टल खोलें')}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </Link>
+                <Link to="/features" className="btn-secondary px-5 py-2.5 text-sm">
+                  <Layers size={16} className="text-emerald-800" aria-hidden="true" />
+                  <span>{t('System Architecture & Rules', 'प्रणाली वास्तुकला')}</span>
+                </Link>
               </div>
-            );
-          })}
-        </div>
-      </section>
+
+              <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-xs font-semibold text-slate-700">
+                <li className="flex items-center gap-2">
+                  <ShieldCheck size={16} className="text-emerald-800" aria-hidden="true" />
+                  <span>pyHanko PAdES-LTV Verification</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <FileCheck2 size={16} className="text-emerald-800" aria-hidden="true" />
+                  <span>WeasyPrint Statutory NOC PDF/A</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Lock size={16} className="text-emerald-800" aria-hidden="true" />
+                  <span>SHA-256 Hash-Chained Audit Ledger</span>
+                </li>
+              </ul>
+            </div>
+
+            {/* Role Gateway Panel (Clean Institutional Surface) */}
+            <div className="card border-slate-300 bg-[#F8FAF9] p-6 lg:col-span-5">
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <UserCheck size={18} className="text-emerald-800" aria-hidden="true" />
+                  <span>Official Role Sign-In</span>
+                </h2>
+                <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-900">
+                  CASBIN RBAC
+                </span>
+              </div>
+
+              <p className="mt-3 text-sm text-slate-700 max-w-[46ch]">
+                Select your designated statutory desk to inspect live AWS-backed cases:
+              </p>
+
+              <div className="mt-4 space-y-2.5">
+                <Link
+                  to="/login?role=INSTITUTION"
+                  className="flex items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-sm hover:border-emerald-700 hover:bg-emerald-50/40"
+                >
+                  <div className="flex items-center gap-3">
+                    <Building2 size={18} className="text-emerald-800 shrink-0" aria-hidden="true" />
+                    <div>
+                      <div className="font-bold text-slate-900">1. Technical Institution Desk</div>
+                      <div className="text-xs text-slate-600">APH Slab Calc, PDF Upload &amp; Portfolio</div>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-500" aria-hidden="true" />
+                </Link>
+
+                <Link
+                  to="/login?role=SCRUTINY"
+                  className="flex items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-sm hover:border-emerald-700 hover:bg-emerald-50/40"
+                >
+                  <div className="flex items-center gap-3">
+                    <UserCheck size={18} className="text-emerald-800 shrink-0" aria-hidden="true" />
+                    <div>
+                      <div className="font-bold text-slate-900">2. Regional Scrutiny Officer</div>
+                      <div className="text-xs text-slate-600">Triple-Source Diff &amp; Form DEF-1 Memos</div>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-500" aria-hidden="true" />
+                </Link>
+
+                <Link
+                  to="/login?role=EXECUTIVE"
+                  className="flex items-center justify-between rounded-xl border border-slate-300 bg-white p-3.5 text-sm hover:border-emerald-700 hover:bg-emerald-50/40"
+                >
+                  <div className="flex items-center gap-3">
+                    <Scale size={18} className="text-emerald-800 shrink-0" aria-hidden="true" />
+                    <div>
+                      <div className="font-bold text-slate-900">3. Bureau &amp; Clearance Authority</div>
+                      <div className="text-xs text-slate-600">
+                        5-Gate Clearances, Penalties &amp; Bank NOCs
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-500" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="mt-4 border-t border-slate-200 pt-3 text-center">
+                <Link to="/login" className="text-xs font-bold text-emerald-900 hover:underline">
+                  View All 5 Role Desks &amp; Audit Console →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* National Baseline Metrics Strip */}
+        <section
+          aria-label="Portal Coverage Figures"
+          className="border-b border-slate-200 bg-white px-5 py-7 sm:px-8"
+        >
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 md:grid-cols-4">
+            <div className="border-r border-slate-200 pr-4">
+              <div className="font-display text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">
+                ₹3,247.2 Cr
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-600">
+                National Deposits Under Joint Lien
+              </div>
+            </div>
+            <div className="border-r border-slate-200 pr-4">
+              <div className="font-display text-2xl font-extrabold text-slate-900 tabular-nums sm:text-3xl">
+                1,847
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-600">Approved Technical Institutions</div>
+            </div>
+            <div className="border-r border-slate-200 pr-4">
+              <div className="font-display text-2xl font-extrabold text-emerald-900 tabular-nums sm:text-3xl">
+                100%
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-600">
+                Deterministic Rule &amp; PKI Verification
+              </div>
+            </div>
+            <div>
+              <div className="font-display text-2xl font-extrabold text-emerald-900 tabular-nums sm:text-3xl">
+                5-Gate
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-600">
+                Mandatory Multi-Cell Release Control
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Core Statutory Capabilities (Non-slop editorial grid with inline icons, no icon-tile-stack) */}
+        <section className="mx-auto w-full max-w-7xl space-y-8 px-5 py-12 sm:px-8">
+          <div className="max-w-[68ch] space-y-2">
+            <h2 className="font-display text-2xl font-bold text-slate-900 sm:text-3xl">
+              End-to-End Governance Across Every Deposit Stage
+            </h2>
+            <p className="max-w-[56ch] text-pretty text-sm leading-relaxed text-slate-700">
+              Engineered in strict adherence to the AICTE Approval Process Handbook, ReBIT Account Aggregator
+              schemas, and India&apos;s DPDP Act 2023.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <article className="card p-6 space-y-2.5 border-slate-200">
+              <h3 className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+                <FileCheck2 size={18} className="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>1. PDF Forensics &amp; OCR Pre-Flight</span>
+              </h3>
+              <p className="text-pretty text-sm leading-relaxed text-slate-700 max-w-[50ch]">
+                Uploads stream directly to encrypted S3 storage while pyHanko validates PAdES signatures,
+                PyMuPDF checks revisions, and Tesseract extracts 9 receipt fields.
+              </p>
+            </article>
+
+            <article className="card p-6 space-y-2.5 border-slate-200">
+              <h3 className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+                <ShieldCheck size={18} className="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>2. Dual-Source Reconciliation Matrix</span>
+              </h3>
+              <p className="text-pretty text-sm leading-relaxed text-slate-700 max-w-[50ch]">
+                Compares submitted principal, holder, IFSC, and lien fields against extracted document values
+                and CBS/AA telemetry—auto-routing any variance to scrutiny.
+              </p>
+            </article>
+
+            <article className="card p-6 space-y-2.5 border-slate-200">
+              <h3 className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+                <Clock size={18} className="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>3. T-Countdown Maturity Watchdog</span>
+              </h3>
+              <p className="text-pretty text-sm leading-relaxed text-slate-700 max-w-[50ch]">
+                Tracks T-90, T-60, T-30, T-15, and T-0 escalations plus multi-year renewal lineage with
+                zero-gap continuity checks across institutional tenures.
+              </p>
+            </article>
+
+            <article className="card p-6 space-y-2.5 border-slate-200">
+              <h3 className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+                <Scale size={18} className="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>4. 5-Cell Clearance &amp; Penalty Desk</span>
+              </h3>
+              <p className="text-pretty text-sm leading-relaxed text-slate-700 max-w-[50ch]">
+                Locks release behind sequential Scrutiny, PGRC, Vigilance, Finance, and Legal NOC gates,
+                applying Clause 2.22(h)/(i) 0%/10%/50% deductions deterministically.
+              </p>
+            </article>
+
+            <article className="card p-6 space-y-2.5 border-slate-200">
+              <h3 className="flex items-center gap-2.5 text-base font-bold text-slate-900">
+                <Lock size={18} className="shrink-0 text-emerald-800" aria-hidden="true" />
+                <span>5. SHA-256 Hash-Chained Ledger</span>
+              </h3>
+              <p className="text-pretty text-sm leading-relaxed text-slate-700 max-w-[50ch]">
+                Commits every administrative action to a sequential cryptographic block chain so system
+                auditors detect any unauthorized historical record edits immediately.
+              </p>
+            </article>
+
+            <article className="card flex flex-col justify-between border-emerald-300 bg-[#ECFDF5] p-6 space-y-4">
+              <div className="space-y-2">
+                <h3 className="text-base font-bold text-slate-900">Interactive Live Environment</h3>
+                <p className="text-sm leading-relaxed text-slate-800 max-w-[50ch]">
+                  Test APH slab rules, upload an FDR PDF for pyHanko/QR checks, resolve SCR-2024-089, and
+                  download a generated WeasyPrint Bank NOC PDF.
+                </p>
+              </div>
+              <Link to="/login" className="btn-primary w-full">
+                <span>Launch Authenticated Desks</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            </article>
+          </div>
+        </section>
+
+        {/* Statutory Rules Register */}
+        <section id="regulations" className="border-y border-slate-200 bg-white px-5 py-12 sm:px-8">
+          <div className="mx-auto max-w-7xl space-y-6">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+              <div className="max-w-[68ch] space-y-1.5">
+                <h2 className="font-display text-2xl font-bold text-slate-900">
+                  AICTE Regulatory Rules Register &amp; Deposit Norms
+                </h2>
+                <p className="text-sm text-slate-700">
+                  Deterministic compliance clauses encoded in the verification engine under APH 2024–27.
+                </p>
+              </div>
+              <span className="w-fit rounded-full border border-slate-300 bg-slate-50 px-3 py-1 font-mono text-xs font-bold text-slate-800">
+                APH 2024–27 REGISTER
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {rules.map((r) => (
+                <div key={r.code} className={`rounded-xl border p-5 space-y-2 ${r.tone}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-slate-900">{r.code}</span>
+                    <span className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${r.badge}`}>
+                      {r.tag}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">{r.title}</h3>
+                  <p className="max-w-[56ch] text-pretty text-sm leading-relaxed text-slate-700">{r.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Accessible FAQ Accordion */}
+        <section id="faq" className="mx-auto w-full max-w-4xl space-y-6 px-5 py-12 sm:px-8">
+          <div className="space-y-1.5">
+            <h2 className="font-display text-2xl font-bold text-slate-900">Frequently Asked Questions</h2>
+            <p className="text-sm text-slate-700">
+              Statutory rules, discrepancy handling, and audit verification workflow details.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            {faqs.map((faq, idx) => {
+              const isOpen = selectedFaq === idx;
+              const panelId = `faq-panel-${idx}`;
+              return (
+                <div key={faq.q} className="card overflow-hidden border-slate-300">
+                  <h3 className="m-0">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setSelectedFaq(isOpen ? null : idx)}
+                      className="flex w-full items-center justify-between gap-4 bg-white px-5 py-4 text-left text-sm font-bold text-slate-900 hover:bg-slate-50"
+                    >
+                      <span>{faq.q}</span>
+                      <span
+                        className="shrink-0 font-mono text-base font-bold text-emerald-900"
+                        aria-hidden="true"
+                      >
+                        {isOpen ? '−' : '+'}
+                      </span>
+                    </button>
+                  </h3>
+                  {isOpen && (
+                    <div
+                      id={panelId}
+                      className="border-t border-slate-200 bg-[#F8FAF9] px-5 py-4 text-sm leading-relaxed text-slate-700"
+                    >
+                      <p className="m-0 max-w-[56ch] text-pretty">{faq.a}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </main>
 
       <PublicFooter />
     </div>

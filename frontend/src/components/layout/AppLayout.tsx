@@ -1,8 +1,8 @@
-import { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import type { UserPersona, UserRole } from '../../types';
+import Breadcrumb from './Breadcrumb';
 import GovHeader from './GovHeader';
 import Sidebar from './Sidebar';
-import Breadcrumb from './Breadcrumb';
-import { UserPersona, UserRole } from '../../types';
 
 interface AppLayoutProps {
   children: ReactNode;
@@ -12,20 +12,49 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, user, activeRole, onRoleChange }: AppLayoutProps) {
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#F8FAFC] text-slate-900 font-sans antialiased">
-      {/* Top Gov Header */}
-      <GovHeader user={user} activeRole={activeRole} onRoleChange={onRoleChange} />
+    <div className="flex min-h-screen w-full flex-col bg-[#F8FAF9] text-slate-900 lg:h-screen lg:overflow-hidden">
+      <GovHeader
+        user={user}
+        activeRole={activeRole}
+        onRoleChange={onRoleChange}
+        onToggleMobileNav={() => setMobileDrawerOpen((v) => !v)}
+      />
 
-      {/* Main Container: Sidebar + Content */}
-      <div className="flex flex-1 overflow-hidden">
-        <Sidebar user={user} activeRole={activeRole} onRoleChange={onRoleChange} />
+      <div className="relative flex flex-1 min-h-0">
+        {/* Desktop Persistent Sidebar */}
+        <div className="hidden h-full lg:block">
+          <Sidebar user={user} activeRole={activeRole} onRoleChange={onRoleChange} />
+        </div>
 
-        <main className="flex-1 flex flex-col overflow-hidden min-w-0 bg-[#F8FAFC]">
-          <Breadcrumb />
-          <div className="flex-1 overflow-y-auto min-h-0 bg-[#F8FAFC]">
-            {children}
+        {/* Mobile Drawer Overlay */}
+        {mobileDrawerOpen && (
+          <div className="fixed inset-0 z-40 flex lg:hidden">
+            <div
+              className="fixed inset-0 bg-slate-900/50"
+              onClick={() => setMobileDrawerOpen(false)}
+              aria-hidden="true"
+            />
+            <div className="relative z-50 h-full bg-white">
+              <Sidebar
+                user={user}
+                activeRole={activeRole}
+                onRoleChange={onRoleChange}
+                onNavigate={() => setMobileDrawerOpen(false)}
+              />
+            </div>
           </div>
+        )}
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex min-w-0 flex-1 flex-col bg-[#F8FAF9] lg:overflow-hidden"
+        >
+          <Breadcrumb />
+          <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
         </main>
       </div>
     </div>

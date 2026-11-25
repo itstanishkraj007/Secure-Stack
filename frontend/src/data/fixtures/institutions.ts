@@ -1,4 +1,4 @@
-import { UserPersona, UserRole } from '../../types';
+import type { UserPersona, UserRole } from '../../types';
 
 export const userPersonas: Record<UserRole, UserPersona> = {
   INSTITUTION: {

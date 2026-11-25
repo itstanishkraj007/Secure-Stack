@@ -1,238 +1,220 @@
+import { Globe2, LogIn, Menu, PhoneCall, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  LogIn,
-  PhoneCall,
-  Globe2,
-  Menu,
-  X,
-  ExternalLink,
-  Shield,
-  Sparkles,
-} from 'lucide-react';
-import { NationalEmblem, AicteEmblem, DigitalIndiaBadge } from '../common/AicteLogo';
+import { useAccessibility } from '../../context/AccessibilityContext';
+import { AicteEmblem, DigitalIndiaBadge, NationalEmblem } from '../common/AicteLogo';
 
 export default function PublicHeader() {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [fontSize, setFontSize] = useState<'normal' | 'large' | 'small'>('normal');
+  const { fontScale, setFontScale, language, toggleLanguage, t } = useAccessibility();
 
   return (
-    <header className="w-full flex-shrink-0 z-40 bg-white shadow-xs border-b border-slate-200/80">
-      {/* 1. Indian Tricolor Stripe */}
-      <div className="flex h-[3px] w-full">
-        <div className="flex-1" style={{ backgroundColor: '#FF9933' }} />
+    <header className="z-40 w-full shrink-0 border-b border-slate-200 bg-white">
+      <a
+        href="#main-content"
+        className="visually-hidden fixed left-3 top-3 z-50 rounded-lg bg-[#047857] px-4 py-2 text-xs font-bold text-white shadow-lg"
+      >
+        {t('Skip to Main Content', 'मुख्य सामग्री पर जाएँ')}
+      </a>
+
+      {/* Indian Tricolor Authority Band */}
+      <div className="flex h-[3px] w-full" aria-hidden="true">
+        <div className="flex-1 bg-[#FF9933]" />
         <div className="flex-1 bg-white" />
-        <div className="flex-1" style={{ backgroundColor: '#138808' }} />
+        <div className="flex-1 bg-[#138808]" />
       </div>
 
-      {/* 2. Official GoI Accessibility & Top Utility Strip */}
-      <div className="bg-[#FAF8F5] border-b border-slate-200/60 px-5 sm:px-8 py-1 text-xs text-slate-600">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+      {/* GIGW 3.0 Official Utility & Accessibility Strip */}
+      <div className="border-b border-slate-200 bg-[#F8FAF9] px-4 py-1.5 text-xs text-slate-700 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="font-semibold text-slate-900">भारत सरकार</span>
-            <span className="text-slate-300">|</span>
-            <span className="text-slate-700">Government of India</span>
-            <span className="text-slate-300 hidden md:inline">|</span>
-            <span className="text-slate-600 hidden md:inline">शिक्षा मंत्रालय • Ministry of Education</span>
+            <span className="font-bold text-slate-900">भारत सरकार</span>
+            <span className="text-slate-400" aria-hidden="true">
+              |
+            </span>
+            <span className="text-slate-800">{t('Government of India', 'भारत सरकार')}</span>
+            <span className="hidden text-slate-400 md:inline" aria-hidden="true">
+              |
+            </span>
+            <span className="hidden text-slate-700 md:inline">शिक्षा मंत्रालय / Ministry of Education</span>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-slate-600">
-            <a
-              href="#main-content"
-              className="text-slate-500 hover:text-emerald-700 hidden sm:inline transition-colors"
+          <div className="flex items-center gap-3 text-xs text-slate-700">
+            <Link
+              to="/accessibility"
+              className="hidden font-medium text-slate-700 hover:text-emerald-800 sm:inline"
             >
-              Skip to Main Content
-            </a>
-            <span className="text-slate-300 hidden sm:inline">•</span>
+              {t('Screen Reader Access', 'स्क्रीन रीडर एक्सेस')}
+            </Link>
+            <span className="hidden text-slate-400 sm:inline" aria-hidden="true">
+              |
+            </span>
 
-            <div className="hidden sm:flex items-center gap-1 border-r border-slate-200 pr-3">
-              <span className="text-slate-500 text-[11px]">Text Size:</span>
-              <button
-                type="button"
-                onClick={() => setFontSize('small')}
-                className={`px-1.5 py-0.2 border border-slate-200 rounded text-[11px] font-mono ${
-                  fontSize === 'small' ? 'bg-[#10B981] text-white font-bold' : 'bg-white hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize('normal')}
-                className={`px-1.5 py-0.2 border border-slate-200 rounded text-[11px] font-mono ${
-                  fontSize === 'normal' ? 'bg-[#10B981] text-white font-bold' : 'bg-white hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                A
-              </button>
-              <button
-                type="button"
-                onClick={() => setFontSize('large')}
-                className={`px-1.5 py-0.2 border border-slate-200 rounded text-[11px] font-mono ${
-                  fontSize === 'large' ? 'bg-[#10B981] text-white font-bold' : 'bg-white hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                A+
-              </button>
-            </div>
+            <fieldset className="hidden items-center gap-1 border-0 border-r border-slate-300 p-0 pr-3 sm:flex">
+              <legend className="visually-hidden">Text size controls</legend>
+              <span className="text-xs font-medium text-slate-700 mr-1">{t('Text:', 'फ़ॉन्ट:')}</span>
+              {(['small', 'normal', 'large'] as const).map((scale, idx) => {
+                const label = idx === 0 ? 'A-' : idx === 1 ? 'A' : 'A+';
+                const active = fontScale === scale;
+                return (
+                  <button
+                    key={scale}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setFontScale(scale)}
+                    className={`min-h-[26px] min-w-[28px] rounded border px-1.5 font-mono text-xs font-semibold ${
+                      active
+                        ? 'border-[#065F46] bg-[#047857] text-white'
+                        : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </fieldset>
 
-            <div className="flex items-center gap-1.5 text-slate-700 font-semibold cursor-pointer hover:text-emerald-700 transition-colors">
-              <Globe2 size={13} className="text-[#10B981]" />
-              <span>English / हिंदी</span>
-            </div>
+            <button
+              type="button"
+              onClick={toggleLanguage}
+              className="inline-flex min-h-[28px] items-center gap-1.5 rounded border border-slate-300 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-800 hover:border-emerald-700 hover:text-emerald-900"
+            >
+              <Globe2 size={14} className="text-emerald-800" aria-hidden="true" />
+              <span>{language === 'en' ? 'English / हिन्दी' : 'हिन्दी / English'}</span>
+            </button>
           </div>
         </div>
       </div>
 
-      {/* 3. Official AICTE White Branding Banner */}
-      <div className="bg-white px-5 sm:px-8 py-3.5 border-b border-slate-100">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-          {/* Official Logos & Bilingual Typography */}
-          <Link to="/" className="flex items-center gap-4 hover:opacity-90 transition-opacity">
-            <NationalEmblem className="h-12 sm:h-14 w-auto flex-shrink-0" />
-            <div className="h-10 w-px bg-slate-200 hidden sm:block" />
-            <AicteEmblem className="h-12 sm:h-14 w-auto flex-shrink-0" />
+      {/* Official AICTE Branding Masthead */}
+      <div className="border-b border-slate-200 bg-white px-4 py-3.5 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 md:flex-row">
+          <Link to="/" className="flex items-center gap-4 hover:opacity-95">
+            <NationalEmblem className="h-12 w-auto shrink-0 sm:h-14" />
+            <div className="hidden h-10 w-px bg-slate-200 sm:block" aria-hidden="true" />
+            <AicteEmblem className="h-12 w-auto shrink-0 sm:h-14" />
 
             <div className="text-left">
-              <div className="text-slate-600 text-xs sm:text-sm font-semibold tracking-wide leading-tight">
-                अखिल भारतीय तकनीकी शिक्षा परिषद
+              <div className="text-xs font-semibold text-slate-700 sm:text-sm">
+                अखिल भारतीय तकनीकी शिक्षा परिषद • Secure Stack
               </div>
-              <div className="text-slate-900 text-base sm:text-lg font-extrabold tracking-tight leading-tight uppercase font-sans">
-                All India Council for Technical Education
+              <div className="font-display text-base font-extrabold uppercase tracking-tight text-slate-900 sm:text-lg">
+                {t('All India Council for Technical Education', 'अखिल भारतीय तकनीकी शिक्षा परिषद (AICTE)')}
               </div>
-              <div className="text-slate-500 text-[11px] sm:text-xs font-medium leading-none mt-1">
-                (वैधानिक निकाय, भारत सरकार) • (A Statutory Body of the Govt. of India) • Ministry of Education
+              <div className="mt-0.5 text-xs font-medium text-slate-600">
+                {t(
+                  'Statutory Body, Govt. of India • Ministry of Education • APH 2024–27',
+                  'भारत सरकार का वैधानिक निकाय • शिक्षा मंत्रालय • APH 2024–27',
+                )}
               </div>
             </div>
           </Link>
 
-          {/* Right Badges */}
-          <div className="hidden lg:flex items-center gap-4">
+          <div className="hidden items-center gap-4 lg:flex">
             <DigitalIndiaBadge />
-            <div className="h-8 w-px bg-slate-200" />
+            <div className="h-8 w-px bg-slate-200" aria-hidden="true" />
             <div className="flex flex-col text-right text-xs">
-              <span className="font-bold text-slate-900 flex items-center justify-end gap-1.5">
-                <PhoneCall size={12} className="text-[#10B981]" />
+              <span className="flex items-center justify-end gap-1.5 font-bold text-slate-900">
+                <PhoneCall size={13} className="text-emerald-800" aria-hidden="true" />
                 SDMS Helpline: 011-29581000
               </span>
-              <span className="text-slate-500 font-mono text-[11px]">fdr-support@aicte-india.org</span>
-              <span className="text-slate-400 text-[10px]">Nelson Mandela Marg, New Delhi</span>
+              <span className="font-mono text-xs text-slate-700">fdr-support@aicte-india.org</span>
+              <span className="text-xs text-slate-600">Nelson Mandela Marg, New Delhi</span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 4. Modern White-Dominant Navigation Bar with Mint Accents */}
-      <div className="bg-white px-5 sm:px-8 border-t border-slate-200/70">
-        <div className="max-w-7xl mx-auto flex items-center justify-between h-13">
-          {/* Nav Items */}
-          <nav className="hidden md:flex items-center gap-1.5 text-xs font-semibold">
+      {/* Primary Public Navigation */}
+      <div className="bg-white px-4 sm:px-8">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4">
+          <nav aria-label="Primary" className="hidden items-center gap-2 text-xs font-semibold md:flex">
             <Link
               to="/"
-              className={`px-3.5 py-2 rounded-xl transition-all ${
+              className={`rounded-lg px-3.5 py-2 ${
                 location.pathname === '/'
-                  ? 'text-emerald-900 bg-emerald-50 font-bold border border-emerald-200 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  ? 'border border-emerald-300 bg-emerald-50 font-bold text-emerald-900'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              Portal Home
+              {t('Portal Home', 'मुख्य पृष्ठ')}
             </Link>
-
             <Link
               to="/features"
-              className={`px-3.5 py-2 rounded-xl transition-all ${
+              className={`rounded-lg px-3.5 py-2 ${
                 location.pathname === '/features'
-                  ? 'text-emerald-900 bg-emerald-50 font-bold border border-emerald-200 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  ? 'border border-emerald-300 bg-emerald-50 font-bold text-emerald-900'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
               }`}
             >
-              Key Architecture & Features
+              {t('Architecture & Verification', 'प्रणाली वास्तुकला')}
             </Link>
-
             <a
-              href="#regulations"
-              onClick={(e) => {
-                if (location.pathname !== '/') return;
-                e.preventDefault();
-                document.getElementById('regulations')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className="px-3.5 py-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors"
+              href="/#regulations"
+              className="rounded-lg px-3.5 py-2 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
             >
-              APH Rules & FDR Mandates
+              {t('APH Deposit Norms', 'जमा नियम (APH)')}
             </a>
-
             <a
-              href="#circulars"
-              onClick={(e) => {
-                if (location.pathname !== '/') return;
-                e.preventDefault();
-                document.getElementById('circulars')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className="px-3.5 py-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors"
+              href="/#faq"
+              className="rounded-lg px-3.5 py-2 text-slate-700 hover:bg-slate-100 hover:text-slate-900"
             >
-              Circulars & Guidelines
-            </a>
-
-            <a
-              href="#faq"
-              onClick={(e) => {
-                if (location.pathname !== '/') return;
-                e.preventDefault();
-                document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className="px-3.5 py-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-xl transition-colors"
-            >
-              FAQ & Helpdesk
+              {t('FAQs', 'सामान्य प्रश्न')}
             </a>
           </nav>
 
-          {/* Mint Green CTA Button: SDMS Portal Sign In */}
-          <div className="flex items-center gap-3">
-            <Link
-              to="/login"
-              className="btn-primary text-xs font-bold px-4 py-2 flex items-center gap-1.5"
-            >
-              <LogIn size={14} />
-              <span>SDMS Portal Sign In</span>
+          <div className="flex items-center gap-2.5">
+            <Link to="/login" className="btn-primary">
+              <LogIn size={15} aria-hidden="true" />
+              <span>{t('Official SDMS Sign In', 'पोर्टल लॉगिन')}</span>
             </Link>
 
-            {/* Mobile Hamburger */}
             <button
               type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Toggle navigation menu"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 md:hidden"
             >
-              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+              {mobileMenuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
         </div>
 
-        {/* Mobile menu dropdown */}
         {mobileMenuOpen && (
-          <div className="md:hidden py-3 border-t border-slate-200 space-y-1.5 text-xs">
-            <Link
-              to="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2 rounded-xl text-slate-800 hover:bg-slate-50 font-medium"
-            >
-              Portal Home
-            </Link>
-            <Link
-              to="/features"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2 rounded-xl text-slate-800 hover:bg-slate-50 font-medium"
-            >
-              Key Architecture & Features
-            </Link>
-            <Link
-              to="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3.5 py-2 rounded-xl text-emerald-700 font-bold hover:bg-emerald-50"
-            >
-              SDMS Portal Sign In →
-            </Link>
-          </div>
+          <nav aria-label="Mobile Navigation" className="border-t border-slate-200 py-3 md:hidden">
+            <div className="flex flex-col gap-1.5 text-sm font-semibold">
+              <Link
+                to="/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-slate-800 hover:bg-slate-100"
+              >
+                {t('Portal Home', 'मुख्य पृष्ठ')}
+              </Link>
+              <Link
+                to="/features"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-slate-800 hover:bg-slate-100"
+              >
+                {t('Architecture & Verification', 'प्रणाली वास्तुकला')}
+              </Link>
+              <Link
+                to="/accessibility"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-slate-800 hover:bg-slate-100"
+              >
+                {t('Screen Reader Access', 'स्क्रीन रीडर एक्सेस')}
+              </Link>
+              <Link
+                to="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="rounded-lg px-3 py-2 text-emerald-900 bg-emerald-50"
+              >
+                {t('Official SDMS Sign In', 'पोर्टल लॉगिन')}
+              </Link>
+            </div>
+          </nav>
         )}
       </div>
     </header>

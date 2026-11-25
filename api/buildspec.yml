@@ -1,0 +1,19 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Logging in to Amazon ECR in $AWS_DEFAULT_REGION..."
+      - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+  build:
+    commands:
+      - echo "Building Secure Stack FastAPI container image $ECR_REPO_URI:$IMAGE_TAG..."
+      - docker build --platform linux/amd64 -t "$ECR_REPO_URI:$IMAGE_TAG" .
+  post_build:
+    commands:
+      - echo "Pushing immutable Docker image to ECR..."
+      - docker push "$ECR_REPO_URI:$IMAGE_TAG"
+      - printf '[{"name":"secure-stack-api","imageUri":"%s:%s"}]' "$ECR_REPO_URI" "$IMAGE_TAG" > imagedefinitions.json
+artifacts:
+  files:
+    - imagedefinitions.json

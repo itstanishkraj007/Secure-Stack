@@ -1,259 +1,372 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import type { ColumnDef } from '@tanstack/react-table';
 import {
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
   Clock,
   Filter,
-  CheckCircle,
-  Eye,
-  ShieldAlert,
   Search,
+  ShieldAlert,
   UserPlus,
-  CheckCircle2,
-  ArrowRight,
-  Sparkles,
 } from 'lucide-react';
-import { usePortalData } from '../../context/PortalDataContext';
-import { useAuth } from '../../context/AuthContext';
-import StatusBadge from '../../components/ui/StatusBadge';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import DataTable from '../../components/ui/DataTable';
 import MockLabel from '../../components/ui/MockLabel';
+import StatCard from '../../components/ui/StatCard';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { useAuth } from '../../context/AuthContext';
+import { usePortalData } from '../../context/PortalDataContext';
+import type { ScrutinyCase } from '../../types';
 
 export default function ScrutinyQueue() {
   const { user } = useAuth();
   const { scrutinyCases, assignScrutinyCase } = usePortalData();
 
-  const [severityFilter, setSeverityFilter] = useState('ALL');
-  const [assignedFilter, setAssignedFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [severityFilter, setSeverityFilter] = useState<string>('ALL');
+  const [assignedFilter, setAssignedFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [claimingId, setClaimingId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  const filteredCases = scrutinyCases.filter((c) => {
-    if (severityFilter !== 'ALL' && c.severity !== severityFilter) return false;
-    if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
-    if (assignedFilter === 'ME' && c.assignedTo !== user.email) return false;
-    if (assignedFilter === 'UNASSIGNED' && c.assignedTo !== null) return false;
+  const openCasesCount = scrutinyCases.filter(
+    (c) => c.status === 'OPEN' || c.status === 'IN_PROGRESS',
+  ).length;
+  const unassignedCount = scrutinyCases.filter((c) => !c.assignedTo && c.status !== 'RESOLVED').length;
+  const overdueCount = scrutinyCases.filter((c) => c.slaOverdue && c.status !== 'RESOLVED').length;
+  const majorCount = scrutinyCases.filter(
+    (c) => (c.severity === 'MAJOR' || c.severity === 'CRITICAL') && c.status !== 'RESOLVED',
+  ).length;
 
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      const matchId = c.id.toLowerCase().includes(term);
-      const matchInst = c.institution.toLowerCase().includes(term);
-      const matchFdr = c.fdrNumber.toLowerCase().includes(term);
-      const matchIssue = c.issue.toLowerCase().includes(term);
-      if (!matchId && !matchInst && !matchFdr && !matchIssue) {
-        return false;
-      }
+  const filteredCases = useMemo(
+    () =>
+      scrutinyCases.filter((c) => {
+        if (severityFilter !== 'ALL' && c.severity !== severityFilter) return false;
+        if (assignedFilter === 'UNASSIGNED' && c.assignedTo !== null && c.assignedTo !== undefined)
+          return false;
+        if (assignedFilter === 'ME' && c.assignedTo !== user.email) return false;
+        if (statusFilter === 'ACTIVE' && c.status === 'RESOLVED') return false;
+        if (statusFilter !== 'ALL' && statusFilter !== 'ACTIVE' && c.status !== statusFilter) return false;
+        if (searchTerm.trim()) {
+          const q = searchTerm.trim().toLowerCase();
+          return (
+            c.id.toLowerCase().includes(q) ||
+            c.institution.toLowerCase().includes(q) ||
+            c.fdrNumber.toLowerCase().includes(q) ||
+            c.issue.toLowerCase().includes(q)
+          );
+        }
+        return true;
+      }),
+    [scrutinyCases, severityFilter, assignedFilter, statusFilter, searchTerm, user.email],
+  );
+
+  const handleClaimCase = async (caseId: string) => {
+    setActionError(null);
+    setClaimingId(caseId);
+    try {
+      await assignScrutinyCase(caseId, user.email, user.name);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to assign scrutiny case.');
+    } finally {
+      setClaimingId(null);
     }
-    return true;
-  });
+  };
 
-  const openCasesCount = scrutinyCases.filter((c) => c.status !== 'RESOLVED').length;
-  const overdueCount = scrutinyCases.filter((c) => c.slaOverdue).length;
+  const columns: ColumnDef<ScrutinyCase>[] = [
+    {
+      accessorKey: 'id',
+      header: 'Case ID',
+      cell: ({ row }) => (
+        <div>
+          <div className="font-mono text-xs font-bold text-emerald-900">{row.original.id}</div>
+          <div className="mt-0.5 text-xs text-slate-600">{row.original.createdAt}</div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'institution',
+      header: 'Institution & FDR No.',
+      cell: ({ row }) => (
+        <div>
+          <div className="font-semibold text-slate-900">{row.original.institution}</div>
+          <div className="mt-0.5 font-mono text-xs text-slate-600">
+            {row.original.fdrNumber} • {row.original.bank}
+          </div>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'issue',
+      header: 'Primary Discrepancy / Trigger',
+      cell: ({ row }) => {
+        const isResolved = row.original.status === 'RESOLVED';
+        const isMajor = row.original.severity === 'MAJOR' || row.original.severity === 'CRITICAL';
+        return (
+          <div className="flex items-start gap-2 font-medium text-slate-800">
+            {isResolved ? (
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-emerald-800" aria-hidden="true" />
+            ) : isMajor ? (
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-700" aria-hidden="true" />
+            ) : (
+              <ShieldAlert size={15} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+            )}
+            <span>{row.original.issue}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'severity',
+      header: 'Severity',
+      cell: ({ row }) => <StatusBadge status={row.original.severity} />,
+    },
+    {
+      accessorKey: 'assignedToName',
+      header: 'Assigned Officer',
+      cell: ({ row }) =>
+        row.original.assignedToName ? (
+          <div className="text-xs font-semibold text-slate-900">{row.original.assignedToName}</div>
+        ) : (
+          <button
+            type="button"
+            disabled={claimingId === row.original.id}
+            onClick={() => void handleClaimCase(row.original.id)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
+          >
+            <UserPlus size={13} aria-hidden="true" />
+            <span>{claimingId === row.original.id ? 'Assigning...' : 'Claim Case'}</span>
+          </button>
+        ),
+    },
+    {
+      accessorKey: 'slaHours',
+      header: 'SLA Countdown',
+      cell: ({ row }) =>
+        row.original.slaOverdue ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 font-mono text-xs font-bold text-rose-900">
+            <Clock size={12} aria-hidden="true" />
+            <span>Overdue ({Math.abs(row.original.slaHours)}h)</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-800">
+            {row.original.slaHours}h Remaining
+          </span>
+        ),
+    },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      cell: ({ row }) => <StatusBadge status={row.original.status} />,
+    },
+    {
+      id: 'actions',
+      header: 'Review',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <Link
+          to={`/scrutiny/cases/${row.original.id}`}
+          className="btn-primary min-h-[34px] px-3 py-1.5 text-xs"
+        >
+          <span>Inspect Case</span>
+          <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      ),
+    },
+  ];
 
   return (
-    <div className="page-content space-y-5">
-      {/* Page Header (Finovate White Card) */}
-      <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-[1400px] space-y-6 p-5 sm:p-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              REGIONAL SCRUTINY DESK
-            </span>
-            <span className="text-xs text-slate-500 font-mono">WESTERN REGION (WRO PUNE) • ZONE 2</span>
-          </div>
-          <h1 className="text-lg font-bold text-slate-900 mt-1">
-            Exception Queue & Discrepancy Scrutiny Cases
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-xs font-bold text-emerald-900">
+            <ShieldAlert size={13} aria-hidden="true" />
+            <span>Regional Scrutiny Desk</span>
+          </span>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+            Exception &amp; Discrepancy Scrutiny Queue
           </h1>
-          <p className="text-xs text-slate-500">
-            Automated exception-only routing for signature failures, principal mismatches & unverified QR payloads
+          <p className="mt-1 max-w-[68ch] text-sm text-slate-700">
+            Dual-source validation flagged instruments assigned to {user.designation} and National SLA
+            Exception Desks.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <span className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
-            Active Exceptions: <strong className="text-emerald-700 font-bold">{openCasesCount}</strong>
-          </span>
-          {overdueCount > 0 && (
-            <span className="text-xs font-semibold text-rose-800 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl shadow-2xs flex items-center gap-1.5">
-              <Clock size={13} className="text-rose-600" />
-              <span>{overdueCount} Overdue SLA</span>
-            </span>
-          )}
+        <div className="inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-emerald-50 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-900">
+          <span className="h-2 w-2 rounded-full bg-[#047857]" aria-hidden="true" />
+          <span>2h Fast-Track Scrutiny SLA Active</span>
         </div>
       </div>
 
-      <MockLabel text="All discrepancy detections are verified against candidate rule schemas and simulated core banking responses." />
+      <MockLabel text="Discrepancy rules run deterministically (principal deficit, APH slab check, PAdES seal). CBS ledger values use SANDBOX_MOCK adapters unless connected to bank gateways." />
 
-      {/* Filter Toolbar */}
-      <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs flex-1">
-          {/* Search Box */}
-          <div className="relative min-w-[240px]">
-            <Search size={14} className="absolute left-3 top-2.5 text-slate-400" />
+      {actionError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900"
+        >
+          {actionError}
+        </div>
+      )}
+
+      {/* KPI Filter Triggers */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <button
+          type="button"
+          onClick={() => {
+            setSeverityFilter('ALL');
+            setAssignedFilter('ALL');
+            setStatusFilter('ALL');
+          }}
+          className="text-left focus-visible:outline-2"
+        >
+          <StatCard
+            label="Active Scrutiny Queue"
+            value={openCasesCount}
+            sublabel={`Of ${scrutinyCases.length} total exception cases (Click to reset)`}
+            trendColor="blue"
+            icon={<ShieldAlert size={16} />}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAssignedFilter(assignedFilter === 'UNASSIGNED' ? 'ALL' : 'UNASSIGNED')}
+          className="text-left focus-visible:outline-2"
+        >
+          <StatCard
+            label="Unassigned Queue"
+            value={unassignedCount}
+            sublabel={
+              assignedFilter === 'UNASSIGNED'
+                ? 'Filter active (click to reset)'
+                : 'Click to view claimable cases'
+            }
+            trend={unassignedCount > 0 ? 'Claim Now' : 'All Claimed'}
+            trendColor="amber"
+            icon={<UserPlus size={16} />}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === 'ACTIVE' ? 'ALL' : 'ACTIVE')}
+          className="text-left focus-visible:outline-2"
+        >
+          <StatCard
+            label="SLA Breached (>2h)"
+            value={overdueCount}
+            sublabel="Immediate officer attention required"
+            trend={overdueCount > 0 ? 'Escalate' : 'Within SLA'}
+            trendColor="red"
+            icon={<Clock size={16} />}
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setSeverityFilter(severityFilter === 'MAJOR' ? 'ALL' : 'MAJOR')}
+          className="text-left focus-visible:outline-2"
+        >
+          <StatCard
+            label="Major Discrepancies"
+            value={majorCount}
+            sublabel="Value variance or encumbrance alerts"
+            trendColor="amber"
+            icon={<AlertTriangle size={16} />}
+          />
+        </button>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="card flex flex-wrap items-end justify-between gap-4 border-slate-200 p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[220px]">
+            <label
+              htmlFor="scrutiny-search"
+              className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700"
+            >
+              <Search size={13} aria-hidden="true" />
+              <span>Search Case / FDR / College</span>
+            </label>
             <input
-              type="text"
-              placeholder="Search Case ID, college, FDR, issue..."
+              id="scrutiny-search"
+              type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs transition-all"
+              placeholder="e.g. SCR-2024-089 or MIT Pune"
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900 placeholder:text-slate-600"
             />
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 text-[10px] font-bold uppercase">Severity:</span>
+          <div>
+            <label
+              htmlFor="scrutiny-severity"
+              className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700"
+            >
+              <Filter size={13} aria-hidden="true" />
+              <span>Severity</span>
+            </label>
             <select
+              id="scrutiny-severity"
               value={severityFilter}
               onChange={(e) => setSeverityFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 font-medium cursor-pointer focus:ring-1 focus:ring-emerald-500 shadow-2xs"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
             >
-              <option value="ALL">All Severities</option>
-              <option value="MAJOR">Major Severity</option>
-              <option value="MEDIUM">Medium Severity</option>
-              <option value="LOW">Low Severity</option>
-              <option value="INFO">Ready / Info</option>
+              <option value="ALL">All Severities ({scrutinyCases.length})</option>
+              <option value="MAJOR">MAJOR Only</option>
+              <option value="MEDIUM">MEDIUM Only</option>
+              <option value="LOW">LOW Only</option>
             </select>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 text-[10px] font-bold uppercase">Status:</span>
+          <div>
+            <label htmlFor="scrutiny-assignment" className="mb-1 block text-xs font-bold text-slate-700">
+              Officer Assignment
+            </label>
             <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 font-medium cursor-pointer focus:ring-1 focus:ring-emerald-500 shadow-2xs"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="OPEN">Open</option>
-              <option value="IN_PROGRESS">In Progress</option>
-              <option value="HOLD">Hold (Deficit Memo)</option>
-              <option value="RESOLVED">Resolved</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="text-slate-500 text-[10px] font-bold uppercase">Assignment:</span>
-            <select
+              id="scrutiny-assignment"
               value={assignedFilter}
               onChange={(e) => setAssignedFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-800 font-medium cursor-pointer focus:ring-1 focus:ring-emerald-500 shadow-2xs"
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
             >
               <option value="ALL">All Officers</option>
               <option value="ME">Assigned to Me ({user.name.split(' ')[0]})</option>
               <option value="UNASSIGNED">Unassigned Only</option>
             </select>
           </div>
+
+          <div>
+            <label htmlFor="scrutiny-status" className="mb-1 block text-xs font-bold text-slate-700">
+              Case Status
+            </label>
+            <select
+              id="scrutiny-status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+            >
+              <option value="ALL">All Statuses</option>
+              <option value="OPEN">OPEN</option>
+              <option value="IN_PROGRESS">IN_PROGRESS</option>
+              <option value="HOLD">HOLD</option>
+              <option value="RESOLVED">RESOLVED</option>
+            </select>
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse" />
-          <span>2h Fast-Track Scrutiny SLA Active</span>
-        </div>
-      </div>
-
-      {/* Scrutiny Cases Table */}
-      <div className="card">
-        <div className="overflow-x-auto">
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Case ID</th>
-                <th>Institution & FDR No.</th>
-                <th>Primary Discrepancy / Trigger</th>
-                <th>Severity</th>
-                <th>Assigned Officer</th>
-                <th>SLA Countdown</th>
-                <th>Status</th>
-                <th className="text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredCases.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="text-center py-10 text-slate-500 text-xs">
-                    No scrutiny cases match the selected filter criteria.
-                  </td>
-                </tr>
-              ) : (
-                filteredCases.map((c) => {
-                  const isOverdue = c.slaOverdue;
-                  const isMajor = c.severity === 'MAJOR' || c.severity === 'CRITICAL';
-                  const isResolved = c.status === 'RESOLVED';
-
-                  return (
-                    <tr
-                      key={c.id}
-                      className={`hover:bg-emerald-50/20 transition-colors ${
-                        isResolved ? 'opacity-70 bg-emerald-50/10' : isMajor ? 'bg-rose-50/30' : ''
-                      }`}
-                    >
-                      <td>
-                        <div className="font-mono font-bold text-xs text-[#10B981]">{c.id}</div>
-                        <div className="text-[10px] text-slate-400 mt-0.5">{c.createdAt}</div>
-                      </td>
-                      <td>
-                        <div className="font-semibold text-slate-900">{c.institution}</div>
-                        <div className="text-[11px] font-mono text-slate-500 mt-0.5">{c.fdrNumber} • {c.bank}</div>
-                      </td>
-                      <td>
-                        <div className="font-medium text-slate-800 flex items-center gap-1.5">
-                          {isResolved ? (
-                            <CheckCircle2 size={14} className="text-[#10B981] flex-shrink-0" />
-                          ) : isMajor ? (
-                            <AlertTriangle size={14} className="text-rose-600 flex-shrink-0" />
-                          ) : (
-                            <ShieldAlert size={14} className="text-amber-600 flex-shrink-0" />
-                          )}
-                          <span>{c.issue}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <StatusBadge status={c.severity} />
-                      </td>
-                      <td>
-                        {c.assignedToName ? (
-                          <div className="text-xs text-slate-800 font-medium">{c.assignedToName}</div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => assignScrutinyCase(c.id, user.email, user.name)}
-                            className="bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-semibold py-1 px-2.5 rounded-lg inline-flex items-center gap-1 shadow-2xs transition-all"
-                            title="Assign this case to current logged-in officer"
-                          >
-                            <UserPlus size={11} />
-                            <span>Claim Case</span>
-                          </button>
-                        )}
-                      </td>
-                      <td>
-                        {isOverdue ? (
-                          <span className="text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold inline-flex items-center gap-1 shadow-2xs">
-                            <Clock size={11} />
-                            Overdue ({Math.abs(c.slaHours)}h)
-                          </span>
-                        ) : (
-                          <span className="text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full text-xs font-mono font-medium">
-                            {c.slaHours}h Remaining
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge status={c.status} />
-                      </td>
-                      <td className="text-right">
-                        <Link
-                          to={`/scrutiny/cases/${c.id}`}
-                          className="btn-primary text-[11px] py-1 px-3 inline-flex items-center gap-1 shadow-2xs"
-                        >
-                          <span>Review</span>
-                          <ArrowRight size={11} />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+        <div className="text-xs font-mono font-semibold text-slate-700">
+          Showing {filteredCases.length} of {scrutinyCases.length} cases
         </div>
       </div>
+
+      <DataTable
+        data={filteredCases}
+        columns={columns}
+        caption="AICTE Regional Exception and Discrepancy Scrutiny Queue"
+        emptyMessage="No scrutiny cases match the active filters."
+      />
     </div>
   );
 }

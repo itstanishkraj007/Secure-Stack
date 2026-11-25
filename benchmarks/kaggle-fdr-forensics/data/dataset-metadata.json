@@ -1,0 +1,17 @@
+{
+  "title": "AICTE FDR Forensics Synthetic Benchmark",
+  "id": "tanishkraj07/secure-stack-fdr-forensics",
+  "licenses": [
+    {
+      "name": "CC0-1.0"
+    }
+  ],
+  "keywords": [
+    "govtech",
+    "document forensics",
+    "financial compliance",
+    "anomaly detection",
+    "synthetic data"
+  ],
+  "subtitle": "1,800 synthetic FDR reconciliation & PAdES forensics benchmark cases"
+}

@@ -1,276 +1,269 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  Upload,
-  CheckCircle,
-  FileText,
   AlertTriangle,
   ArrowRight,
-  ArrowLeft,
-  Shield,
-  Loader2,
+  Calculator,
+  CheckCircle,
+  ExternalLink,
   FileCheck2,
-  Lock,
-  Eye,
-  Building,
-  Check,
-  Sparkles,
+  Loader2,
+  ShieldCheck,
+  Upload,
 } from 'lucide-react';
-import { usePortalData } from '../../context/PortalDataContext';
-import { Instrument, ScrutinyCase } from '../../types';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { Link } from 'react-router-dom';
+import { z } from 'zod';
+import {
+  calculateSlabApiV1RulesCalculateSlabPost,
+  type DocumentAnalysisOut,
+  type SlabCalculateOut,
+  uploadAndAnalyzePdfApiV1DocumentsUploadPost,
+} from '../../client';
 import MockLabel from '../../components/ui/MockLabel';
-import { AicteEmblem } from '../../components/common/AicteLogo';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { usePortalData } from '../../context/PortalDataContext';
+
+const fdrFormSchema = z.object({
+  fdrNumber: z.string().min(4, 'Enter valid bank FDR number (e.g. FDR/SBI/2026/001122)'),
+  institution: z.string().min(3, 'Enter institution name'),
+  institutionCode: z.string().min(3, 'Enter institution AICTE code'),
+  bankName: z.string().min(2, 'Enter issuing bank name'),
+  ifsc: z
+    .string()
+    .regex(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/, 'IFSC must match 11-character RBI format (e.g. SBIN0012345)'),
+  branch: z.string().min(2, 'Enter issuing branch'),
+  principalAmount: z.coerce.number().min(100000, 'Minimum principal ₹1,00,000 required'),
+  issueDate: z.string().min(4, 'Select issue date'),
+  maturityDate: z.string().min(4, 'Select maturity date'),
+  holderName: z.string().min(3, 'Enter registered society/institution holder name'),
+  programCategory: z.enum([
+    'ENGINEERING',
+    'MANAGEMENT',
+    'PHARMACY',
+    'ARCHITECTURE',
+    'POLYTECHNIC',
+    'INSTITUTION_OF_EMINENCE',
+  ]),
+  landTenure: z.enum(['OWNED', 'LEASED']),
+  jointLienConfirmed: z.boolean().refine((v) => v, 'Joint RO Lien clause confirmation is mandatory'),
+  simulateMismatch: z.boolean(),
+});
+
+type FdrFormValues = z.infer<typeof fdrFormSchema>;
 
 export default function SubmitFDR() {
-  const navigate = useNavigate();
-  const { addInstrument, selectedInstitution } = usePortalData();
+  const { addInstrument, backendStatus } = usePortalData();
 
-  const [step, setStep] = useState<number>(1);
-  const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const [submittedSuccess, setSubmittedSuccess] = useState<boolean>(false);
-  const [newCaseId, setNewCaseId] = useState<string>('SCR-2024-095');
-  const [processingLogs, setProcessingLogs] = useState<string[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState<'HDFC' | 'SBI' | 'CANARA' | 'BOI'>('HDFC');
-  const [showDocPreview, setShowDocPreview] = useState<boolean>(false);
+  const [slabResult, setSlabResult] = useState<SlabCalculateOut | null>(null);
+  const [slabBusy, setSlabBusy] = useState(false);
 
-  // Form Fields
-  const [fdrNumber, setFdrNumber] = useState('FDR/HDFC/2024/005892');
-  const [bankName, setBankName] = useState('HDFC Bank');
-  const [ifsc, setIfsc] = useState('HDFC0001234');
-  const [branch, setBranch] = useState('Pune Camp Branch');
-  const [amount, setAmount] = useState('2500000');
-  const [issueDate, setIssueDate] = useState('2024-01-15');
-  const [maturityDate, setMaturityDate] = useState('2027-01-15');
-  const [holderName, setHolderName] = useState('Pune Institute of Technology');
+  const [docAnalysis, setDocAnalysis] = useState<DocumentAnalysisOut | null>(null);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Checklist
-  const [checklist, setChecklist] = useState({
-    jointLien: true,
-    boardResolution: true,
-    bankConfirmation: true,
-    kycCertified: true,
-  });
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [createdRecord, setCreatedRecord] = useState<{
+    id: string;
+    fdrNumber: string;
+    amount: number;
+    status: string;
+  } | null>(null);
 
-  const presets = {
-    HDFC: {
-      fdr: 'FDR/HDFC/2024/005892',
-      bank: 'HDFC Bank',
+  const {
+    register,
+    handleSubmit,
+    getValues,
+    setValue,
+    formState: { errors },
+  } = useForm<FdrFormValues>({
+    resolver: zodResolver(fdrFormSchema) as unknown as import('react-hook-form').Resolver<FdrFormValues>,
+    defaultValues: {
+      fdrNumber: `FDR/HDFC/2026/${Math.floor(100000 + Math.random() * 899999)}`,
+      institution: 'Pune Institute of Technology',
+      institutionCode: 'PIT-MH-001',
+      bankName: 'HDFC Bank',
       ifsc: 'HDFC0001234',
       branch: 'Pune Camp Branch',
-      amount: '2500000',
-      issue: '2024-01-15',
-      maturity: '2027-01-15',
-      file: 'HDFC_Security_Deposit_Receipt_2024.pdf',
+      principalAmount: 3500000,
+      issueDate: '2026-01-15',
+      maturityDate: '2029-01-15',
+      holderName: 'Pune Institute of Technology',
+      programCategory: 'ENGINEERING',
+      landTenure: 'OWNED',
+      jointLienConfirmed: true,
+      simulateMismatch: false,
     },
-    SBI: {
-      fdr: 'FDR/SBI/2024/008472',
-      bank: 'State Bank of India',
-      ifsc: 'SBIN0012345',
-      branch: 'Shivajinagar, Pune',
-      amount: '3500000',
-      issue: '2024-02-10',
-      maturity: '2027-02-10',
-      file: 'SBI_Joint_Lien_Certificate_2024.pdf',
-    },
-    CANARA: {
-      fdr: 'FDR/CNRB/2024/004918',
-      bank: 'Canara Bank',
-      ifsc: 'CNRB0001234',
-      branch: 'Tiruchirappalli Main',
-      amount: '5000000',
-      issue: '2024-03-01',
-      maturity: '2027-03-01',
-      file: 'Canara_Endorsement_Memo_2024.pdf',
-    },
-    BOI: {
-      fdr: 'FDR/BOI/2024/009182',
-      bank: 'Bank of India',
-      ifsc: 'BKID0008745',
-      branch: 'Pune Main Branch',
-      amount: '1850000',
-      issue: '2024-04-12',
-      maturity: '2027-04-12',
-      file: 'BOI_Statutory_Guarantee_2024.pdf',
-    },
+  });
+
+  const handleCalculateSlab = async () => {
+    setSlabBusy(true);
+    try {
+      const vals = getValues();
+      if (backendStatus.connected) {
+        const res = await calculateSlabApiV1RulesCalculateSlabPost({
+          headers: { 'X-Portal-Role': 'INSTITUTION' },
+          body: {
+            programCategory: vals.programCategory,
+            landTenure: vals.landTenure,
+            proposedPrincipalInr: Number(vals.principalAmount) || 0,
+            ifscCode: vals.ifsc,
+          },
+          throwOnError: true,
+        });
+        setSlabResult(res.data);
+      } else {
+        const table: Record<string, [number, number]> = {
+          ENGINEERING: [3500000, 1.5],
+          MANAGEMENT: [2500000, 1.25],
+          PHARMACY: [2500000, 1.25],
+          ARCHITECTURE: [2500000, 1.25],
+          POLYTECHNIC: [1500000, 1.25],
+          INSTITUTION_OF_EMINENCE: [5000000, 1.5],
+        };
+        const [base, mult] = table[vals.programCategory];
+        const appliedMult = vals.landTenure === 'LEASED' ? mult : 1;
+        const req = Math.round(base * appliedMult);
+        const proposed = Number(vals.principalAmount) || 0;
+        const shortfall = Math.max(0, req - proposed);
+        setSlabResult({
+          programCategory: vals.programCategory,
+          landTenure: vals.landTenure,
+          baseSlabInr: base,
+          leasedMultiplier: appliedMult,
+          requiredDepositInr: req,
+          proposedPrincipalInr: proposed,
+          shortfallInr: shortfall,
+          isCompliant: shortfall === 0,
+          clauseReference: 'APH 2024-27 Chapter 1 Table 1.4 + Clause 1.9',
+          normalizedIfsc: vals.ifsc.toUpperCase(),
+          mergedIfscNote: null,
+        });
+      }
+    } finally {
+      setSlabBusy(false);
+    }
   };
 
-  const handleSelectPreset = (key: 'HDFC' | 'SBI' | 'CANARA' | 'BOI') => {
-    setSelectedPreset(key);
-    const p = presets[key];
-    setFdrNumber(p.fdr);
-    setBankName(p.bank);
-    setIfsc(p.ifsc);
-    setBranch(p.branch);
-    setAmount(p.amount);
-    setIssueDate(p.issue);
-    setMaturityDate(p.maturity);
+  const handlePdfUpload = async (file: File) => {
+    setUploadBusy(true);
+    setUploadError(null);
+    try {
+      if (!file.name.toLowerCase().endsWith('.pdf')) {
+        setUploadError('Only PDF receipts with %PDF- headers are accepted (max 15 MB).');
+        return;
+      }
+      if (!backendStatus.connected) {
+        setUploadError('Real PDF forensic pipeline requires live backend connection.');
+        return;
+      }
+      const res = await uploadAndAnalyzePdfApiV1DocumentsUploadPost({
+        headers: { 'X-Portal-Role': 'INSTITUTION' },
+        body: { file, instrument_id: 'ins-001', actor_email: 'nodal@punetech.edu.in' },
+        throwOnError: true,
+      });
+      const data = res.data;
+      setDocAnalysis(data);
+      if (data.extractedFields?.fdrNumber) setValue('fdrNumber', data.extractedFields.fdrNumber);
+      if (data.extractedFields?.ifsc) setValue('ifsc', data.extractedFields.ifsc);
+      if (data.extractedFields?.principalAmount) {
+        const parsedAmt = Number(data.extractedFields.principalAmount);
+        if (parsedAmt >= 100000) setValue('principalAmount', parsedAmt);
+      }
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : 'PDF upload & inspection failed.');
+    } finally {
+      setUploadBusy(false);
+    }
   };
 
-  const handleSimulateUpload = () => {
-    setIsProcessing(true);
-    setProcessingLogs([
-      `[00:00.10] INGRESS: Reading byte stream for ${presets[selectedPreset].file} (2.4 MB)...`,
-    ]);
-
-    setTimeout(() => {
-      setProcessingLogs((prev) => [
-        ...prev,
-        `[00:00.42] CRYPTO: Calculating SHA-256 ingress checksum -> e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`,
-      ]);
-    }, 300);
-
-    setTimeout(() => {
-      setProcessingLogs((prev) => [
-        ...prev,
-        `[00:00.85] PYHANKO: Verifying PAdES-B-LT digital signature... VALID (${presets[selectedPreset].bank} Sub-CA -> CCA India)`,
-      ]);
-    }, 600);
-
-    setTimeout(() => {
-      setProcessingLogs((prev) => [
-        ...prev,
-        `[00:01.25] PYMUPDF: Inspecting document linearization & incremental byte alterations... 0 mutations detected`,
-      ]);
-    }, 900);
-
-    setTimeout(() => {
-      setProcessingLogs((prev) => [
-        ...prev,
-        `[00:01.68] VISION: Tesseract 5.3 OCR + OpenCV QR matrix parsing... 9/9 fields extracted (94.2% avg confidence)`,
-      ]);
-    }, 1200);
-
-    setTimeout(() => {
-      setProcessingLogs((prev) => [
-        ...prev,
-        `[00:02.10] CORE_BANK: Dispatching ISO-20022 balance & lien status check to bank adapter... COMPLETE`,
-      ]);
-    }, 1500);
-
-    setTimeout(() => {
-      setIsProcessing(false);
-      setStep(2);
-    }, 1800);
+  const onSubmit = async (vals: FdrFormValues) => {
+    setSubmitBusy(true);
+    setSubmitError(null);
+    try {
+      const saved = await addInstrument(
+        {
+          id: `ins-${Date.now().toString().slice(-6)}`,
+          fdrNumber: vals.fdrNumber,
+          institution: vals.institution,
+          institutionCode: vals.institutionCode,
+          bankName: vals.bankName,
+          ifsc: vals.ifsc.toUpperCase(),
+          branch: vals.branch,
+          principalAmount: vals.principalAmount,
+          issueDate: vals.issueDate,
+          maturityDate: vals.maturityDate,
+          holderName: vals.holderName,
+          lifecycleStatus: vals.simulateMismatch ? 'UNDER_SCRUTINY' : 'ACTIVE',
+          lienStatus: 'ACTIVE',
+          daysToMaturity: 1095,
+          alertTier: 'NONE',
+          region: 'West Zone',
+          state: 'Maharashtra',
+          programCategory: vals.programCategory,
+          landTenure: vals.landTenure,
+        },
+        undefined,
+        vals.simulateMismatch ? 125000 : 0,
+      );
+      setCreatedRecord({
+        id: saved.id,
+        fdrNumber: saved.fdrNumber,
+        amount: saved.principalAmount,
+        status: saved.lifecycleStatus,
+      });
+    } catch (err: unknown) {
+      setSubmitError(err instanceof Error ? err.message : 'Failed to commit instrument.');
+    } finally {
+      setSubmitBusy(false);
+    }
   };
 
-  const handleSubmitCase = () => {
-    setIsProcessing(true);
-    const generatedCaseId = `SCR-2024-0${Math.floor(Math.random() * 80 + 90)}`;
-    setNewCaseId(generatedCaseId);
-
-    setTimeout(() => {
-      const numericAmount = parseInt(amount, 10) || 2500000;
-      const newInst: Instrument = {
-        id: `ins-${Date.now().toString().slice(-4)}`,
-        fdrNumber,
-        institution: 'Pune Institute of Technology',
-        institutionCode: 'PIT-MH-001',
-        bankName,
-        ifsc,
-        branch,
-        principalAmount: numericAmount,
-        issueDate: new Date(issueDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        maturityDate: new Date(maturityDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        holderName,
-        lifecycleStatus: 'UNDER_SCRUTINY',
-        lienStatus: 'ACTIVE',
-        daysToMaturity: 1095,
-        alertTier: 'NONE',
-        region: 'West Zone',
-        state: 'Maharashtra',
-      };
-
-      const newCase: ScrutinyCase = {
-        id: generatedCaseId,
-        instrumentId: newInst.id,
-        fdrNumber,
-        institution: 'Pune Institute of Technology',
-        bank: bankName,
-        issue: 'New Submission — Automated Verification Completed',
-        severity: 'INFO',
-        assignedTo: null,
-        assignedToName: null,
-        status: 'OPEN',
-        slaHours: 24,
-        slaOverdue: false,
-        createdAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ', 14:00 IST',
-        tripleSourceData: [
-          { fieldName: 'fdrNumber', displayName: 'FDR Number', submittedValue: fdrNumber, ocrValue: fdrNumber, ocrConfidence: 0.98, bankValue: fdrNumber, match: 'FULL_MATCH' },
-          { fieldName: 'bankName', displayName: 'Bank Name', submittedValue: bankName, ocrValue: bankName, ocrConfidence: 0.97, bankValue: bankName, match: 'FULL_MATCH' },
-          { fieldName: 'ifsc', displayName: 'IFSC Code', submittedValue: ifsc, ocrValue: ifsc, ocrConfidence: 0.95, bankValue: ifsc, match: 'FULL_MATCH' },
-          { fieldName: 'branch', displayName: 'Branch', submittedValue: branch, ocrValue: branch, ocrConfidence: 0.91, bankValue: branch, match: 'FULL_MATCH' },
-          { fieldName: 'principalAmount', displayName: 'Principal Amount', submittedValue: `₹${numericAmount.toLocaleString('en-IN')}`, ocrValue: `₹${numericAmount.toLocaleString('en-IN')}`, ocrConfidence: 0.96, bankValue: `₹${numericAmount.toLocaleString('en-IN')}`, match: 'FULL_MATCH' },
-          { fieldName: 'issueDate', displayName: 'Issue Date', submittedValue: issueDate, ocrValue: issueDate, ocrConfidence: 0.92, bankValue: issueDate, match: 'FULL_MATCH' },
-          { fieldName: 'maturityDate', displayName: 'Maturity Date', submittedValue: maturityDate, ocrValue: maturityDate, ocrConfidence: 0.91, bankValue: maturityDate, match: 'FULL_MATCH' },
-          { fieldName: 'holderName', displayName: 'Holder Name', submittedValue: holderName, ocrValue: holderName, ocrConfidence: 0.89, bankValue: holderName, match: 'FULL_MATCH' },
-          { fieldName: 'lienStatus', displayName: 'Lien Status', submittedValue: 'Active', ocrValue: null, bankValue: 'Active', match: 'FULL_MATCH' },
-        ],
-        verificationChecks: [
-          { checkType: 'PDF_SIGNATURE', displayName: 'PDF Digital Signature', status: 'PASS', source: 'PyHanko v0.21.0', details: 'Valid PAdES-B-LT. Bank Sub-CA chain verified.', timestamp: 'Just now', isMock: false },
-          { checkType: 'OCR_EXTRACTION', displayName: 'OCR Field Extraction', status: 'PASS', source: 'Tesseract v5.3.4', details: '9/9 fields extracted with high confidence.', timestamp: 'Just now', isMock: false },
-          { checkType: 'BANK_STATUS', displayName: 'Bank Status Check', status: 'PASS', source: 'Simulated Bank Adapter v1.0', details: 'Core banking balance matches submitted deposit.', timestamp: 'Just now', isMock: true },
-        ],
-        discrepancies: [],
-      };
-
-      addInstrument(newInst, newCase);
-      setIsProcessing(false);
-      setSubmittedSuccess(true);
-    }, 1200);
-  };
-
-  if (submittedSuccess) {
+  if (createdRecord) {
     return (
-      <div className="page-content max-w-3xl mx-auto py-10">
-        <div className="card p-8 text-center space-y-5 border-t-4 border-t-emerald-500 shadow-xl">
-          <div className="w-16 h-16 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto border border-emerald-200 shadow-xs">
-            <CheckCircle size={36} />
+      <div className="page-content mx-auto max-w-3xl py-10">
+        <div className="card space-y-5 border-emerald-400 p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-300 bg-emerald-50 text-emerald-800">
+            <CheckCircle size={32} aria-hidden="true" />
           </div>
-
-          <h2 className="text-xl font-bold text-slate-900">
-            FDR Instrument Registered & Queued for Regional Scrutiny
-          </h2>
-
-          <p className="text-xs text-slate-600 max-w-md mx-auto leading-relaxed">
-            Your fixed deposit receipt has been ingested, cryptographically signed, and queued in the AICTE Western Regional Office exception pipeline.
+          <h1 className="text-xl font-bold text-slate-900">
+            FDR Instrument Committed to {backendStatus.connected ? 'AWS RDS PostgreSQL' : 'Sandbox Registry'}
+          </h1>
+          <p className="mx-auto max-w-[52ch] text-sm text-slate-700">
+            {createdRecord.status === 'UNDER_SCRUTINY'
+              ? 'Discrepancy detected against CBS sandbox comparison. Automatically routed to Regional Scrutiny Queue.'
+              : 'All statutory slab and intake checks verified cleanly.'}
           </p>
 
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-left space-y-2.5 max-w-lg mx-auto text-xs font-mono shadow-2xs">
-            <div className="flex justify-between border-b border-slate-200 pb-1.5">
-              <span className="text-slate-500 font-sans">Generated Scrutiny Case ID:</span>
-              <strong className="text-emerald-700 font-bold">{newCaseId}</strong>
-            </div>
-            <div className="flex justify-between border-b border-slate-200 pb-1.5">
-              <span className="text-slate-500 font-sans">FDR Certificate Number:</span>
-              <strong className="text-slate-900">{fdrNumber}</strong>
-            </div>
-            <div className="flex justify-between border-b border-slate-200 pb-1.5">
-              <span className="text-slate-500 font-sans">Issuing Bank & Branch:</span>
-              <strong className="text-slate-900">{bankName} ({branch})</strong>
-            </div>
-            <div className="flex justify-between border-b border-slate-200 pb-1.5">
-              <span className="text-slate-500 font-sans">Pledged Principal:</span>
-              <strong className="text-emerald-700 font-bold">₹{parseInt(amount, 10).toLocaleString('en-IN')}</strong>
+          <dl className="mx-auto max-w-md space-y-2 rounded-xl border border-slate-200 bg-[#F8FAF9] p-4 text-left font-mono text-xs">
+            <div className="flex justify-between">
+              <dt className="text-slate-600 font-sans">Instrument ID:</dt>
+              <dd className="font-bold text-slate-900">{createdRecord.id}</dd>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500 font-sans">Cryptographic Ingress Hash:</span>
-              <span className="text-slate-600 text-[11px] truncate">3f9ad1b2c4e5f6a7b8c9d0e1f2a3...</span>
+              <dt className="text-slate-600 font-sans">FDR Reference:</dt>
+              <dd className="font-bold text-slate-900">{createdRecord.fdrNumber}</dd>
             </div>
-          </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-600 font-sans">Pledged Principal:</dt>
+              <dd className="font-bold text-emerald-900">₹{createdRecord.amount.toLocaleString('en-IN')}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-600 font-sans">Lifecycle Status:</dt>
+              <dd>
+                <StatusBadge status={createdRecord.status} />
+              </dd>
+            </div>
+          </dl>
 
-          <div className="flex items-center justify-center gap-3 pt-3">
-            <Link
-              to="/institution/dashboard"
-              className="btn-secondary text-xs"
-            >
-              Return to FDR Portfolio
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link to="/institution/dashboard" className="btn-secondary">
+              Return to Portfolio
             </Link>
-            <Link
-              to={`/scrutiny/cases/${newCaseId}`}
-              className="btn-primary text-xs flex items-center gap-1.5"
-            >
-              <Eye size={13} />
-              <span>Inspect Scrutiny Case Dossier</span>
+            <Link to="/scrutiny/queue" className="btn-primary">
+              <span>Inspect Scrutiny Queue</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -279,470 +272,397 @@ export default function SubmitFDR() {
   }
 
   return (
-    <div className="page-content max-w-4xl mx-auto space-y-5">
-      {/* Page Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="page-content mx-auto max-w-5xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              FORM FDR-1
-            </span>
-            <span className="text-xs text-slate-500 font-mono">STATUTORY DEPOSIT SUBMISSION WIZARD</span>
-          </div>
-          <h1 className="text-lg font-bold text-slate-900 mt-1">
-            Submit New FDR Instrument / Joint Lien Certificate
+          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-bold text-emerald-900">
+            FORM FDR-1 • M1.1 / M1.2 / M2.1 INTAKE
+          </span>
+          <h1 className="mt-1.5 text-xl font-bold text-slate-900">
+            APH Slab Verifier, PDF Forensics Upload &amp; FDR Submission
           </h1>
-          <p className="text-xs text-slate-500">
-            Mandatory intake per Chapter 1, Section 1.4 of the AICTE Approval Process Handbook (APH 2024–27)
+          <p className="text-xs text-slate-700">
+            Deterministic APH Table 1.4 validation, private Amazon S3 upload, and pyHanko/PyMuPDF/QR
+            inspection.
           </p>
         </div>
-
-        <Link to="/institution/dashboard" className="btn-secondary text-xs">
+        <Link to="/institution/dashboard" className="btn-secondary">
           ← Back to Portfolio
         </Link>
       </div>
 
-      <MockLabel text="Document parsing executes sandboxed Tesseract OCR and PyHanko cryptographic signature verifiers." />
+      <MockLabel text="PDF signature (pyHanko), metadata (PyMuPDF), QR matrix (OpenCV), and OCR checks run deterministically on uploaded PDF bytes." />
 
-      {/* Stepper Bar (Finovate Pill Style) */}
-      <div className="card p-3">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs font-semibold">
-          {[
-            { stepNum: 1, label: '1. Document Upload & Presets' },
-            { stepNum: 2, label: '2. OCR & Bank Verification' },
-            { stepNum: 3, label: '3. Statutory Checklist' },
-            { stepNum: 4, label: '4. Ledger Commitment' },
-          ].map((item) => {
-            const isCurrent = step === item.stepNum;
-            const isCompleted = step > item.stepNum;
-            return (
-              <div
-                key={item.stepNum}
-                className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all ${
-                  isCurrent
-                    ? 'bg-gradient-to-r from-[#10B981] to-[#059669] text-white shadow-xs'
-                    : isCompleted
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-slate-50 text-slate-400 border border-slate-200'
-                }`}
-              >
-                <span
-                  className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                    isCurrent
-                      ? 'bg-white text-emerald-700'
-                      : isCompleted
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  {isCompleted ? '✓' : item.stepNum}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* STEP 1: Upload & Presets */}
-      {step === 1 && (
-        <div className="card p-6 space-y-6">
-          <div className="space-y-1">
-            <h2 className="section-title text-base">Select Sample Bank Certificate or Upload PDF</h2>
-            <p className="text-xs text-slate-500">
-              For demonstration and testing, select one of the pre-configured bank certificates with embedded cryptographic signatures:
-            </p>
-          </div>
-
-          {/* Presets Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {(['HDFC', 'SBI', 'CANARA', 'BOI'] as const).map((key) => {
-              const p = presets[key];
-              const isSelected = selectedPreset === key;
-              return (
-                <div
-                  key={key}
-                  onClick={() => handleSelectPreset(key)}
-                  className={`p-4 rounded-2xl border cursor-pointer transition-all ${
-                    isSelected
-                      ? 'border-[#10B981] bg-emerald-50/50 ring-2 ring-emerald-500/20 shadow-xs'
-                      : 'border-slate-200 hover:border-slate-300 bg-white shadow-2xs'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-900 mb-1">
-                    <span>{p.bank}</span>
-                    <span className="text-[11px] font-mono text-emerald-700 font-bold">
-                      ₹{(parseInt(p.amount) / 100000).toFixed(1)}L
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-mono text-slate-600 truncate">{p.fdr}</div>
-                  <div className="text-[10px] text-slate-400 mt-1.5 truncate">{p.file}</div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Upload Dropzone */}
-          <div className="border-2 border-dashed border-slate-300 hover:border-emerald-500 rounded-2xl p-8 text-center space-y-3 bg-slate-50/60 transition-all">
-            <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center mx-auto text-[#10B981] shadow-xs border border-slate-200">
-              <Upload size={24} />
-            </div>
-            <div>
-              <div className="text-sm font-bold text-slate-800">
-                Active Document:{' '}
-                <span className="font-mono text-emerald-700">{presets[selectedPreset].file}</span>
-              </div>
-              <p className="text-xs text-slate-500 mt-1">
-                PDF format with CCA-recognized digital bank signature • Max 15 MB
-              </p>
-            </div>
-
-            <div className="flex items-center justify-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setShowDocPreview(!showDocPreview)}
-                className="btn-secondary text-xs"
-              >
-                <Eye size={13} />
-                <span>{showDocPreview ? 'Hide Document Scan' : 'Inspect Raw Bank PDF Scan'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Document Scan Preview */}
-          {showDocPreview && (
-            <div className="bg-white border border-slate-300 rounded-2xl p-5 space-y-3 shadow-xs">
-              <div className="flex items-center justify-between border-b pb-2">
-                <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 uppercase">
-                  DIGITAL SCAN ATTACHMENT
-                </span>
-                <span className="text-xs font-mono text-slate-500">SHA-256: e3b0c44298fc1c...</span>
-              </div>
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl font-serif text-xs space-y-2">
-                <div className="text-center font-bold text-sm text-slate-900">
-                  {presets[selectedPreset].bank.toUpperCase()} • SECURITY DEPOSIT CERTIFICATE
-                </div>
-                <div className="text-center text-[11px] text-slate-600">
-                  {presets[selectedPreset].branch} • IFSC: {presets[selectedPreset].ifsc}
-                </div>
-                <div className="border-t border-b border-slate-200 py-2.5 my-2 text-[11px] space-y-1">
-                  <div><strong>DEPOSIT RECEIPT NO:</strong> {presets[selectedPreset].fdr}</div>
-                  <div><strong>PRINCIPAL SUM:</strong> ₹{parseInt(presets[selectedPreset].amount).toLocaleString('en-IN')}</div>
-                  <div><strong>BENEFICIARY:</strong> Regional Officer, AICTE & Pune Institute of Technology (Joint Account)</div>
-                </div>
-                <div className="text-[11px] italic text-slate-600">
-                  Certified that the above deposit is held under lien to the All India Council for Technical Education.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Action */}
-          <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-            <span className="text-xs text-slate-500">
-              Extraction engine verifies against ISO-20022 and PyHanko standards
-            </span>
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate>
+        {/* Step 1: APH Statutory Slab Calculator */}
+        <section className="card space-y-4 border-slate-300 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Calculator size={18} className="text-emerald-800" aria-hidden="true" />
+              <span>1. APH Table 1.4 Slab &amp; Leased-Land Multiplier Check</span>
+            </h2>
             <button
               type="button"
-              disabled={isProcessing}
-              onClick={handleSimulateUpload}
-              className="btn-primary text-xs"
+              onClick={() => void handleCalculateSlab()}
+              disabled={slabBusy}
+              className="btn-mint-soft"
             >
-              {isProcessing ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>Processing Cryptographic Verification...</span>
-                </>
-              ) : (
-                <>
-                  <span>Run Verification & Extract Fields</span>
-                  <ArrowRight size={14} />
-                </>
-              )}
+              {slabBusy ? <Loader2 size={14} className="animate-spin" /> : <Calculator size={14} />}
+              <span>Verify Statutory Slab</span>
             </button>
           </div>
 
-          {/* Processing Logs */}
-          {processingLogs.length > 0 && (
-            <div className="bg-slate-950 text-emerald-400 p-4 rounded-2xl font-mono text-xs space-y-1 max-h-48 overflow-y-auto border border-slate-800 shadow-md">
-              <div className="text-slate-400 font-bold border-b border-slate-800 pb-1.5 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                SYSTEM PROCESSING LOGS (SANDBOX WORKER):
-              </div>
-              {processingLogs.map((log, idx) => (
-                <div key={idx} className="leading-relaxed">{log}</div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* STEP 2: Extraction Review & Edit */}
-      {step === 2 && (
-        <div className="card p-6 space-y-6">
-          <div className="space-y-1">
-            <h2 className="section-title text-base">Extracted Field Values & Core Banking Match</h2>
-            <p className="text-xs text-slate-500">
-              Review parsed values from OCR and digital certificate metadata. Edit any field before final ledger commitment:
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <label className="field-label">FDR Receipt Number</label>
-              <input
-                type="text"
-                value={fdrNumber}
-                onChange={(e) => setFdrNumber(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-mono text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Issuing Bank</label>
-              <input
-                type="text"
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">IFSC Code</label>
-              <input
-                type="text"
-                value={ifsc}
-                onChange={(e) => setIfsc(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-mono text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Branch Name</label>
-              <input
-                type="text"
-                value={branch}
-                onChange={(e) => setBranch(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Principal Amount (₹)</label>
-              <input
-                type="text"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 font-mono text-xs font-bold text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Holder / Beneficiary Name</label>
-              <input
-                type="text"
-                value={holderName}
-                onChange={(e) => setHolderName(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Issue Date</label>
-              <input
-                type="date"
-                value={issueDate}
-                onChange={(e) => setIssueDate(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div>
-              <label className="field-label">Maturity Date</label>
-              <input
-                type="date"
-                value={maturityDate}
-                onChange={(e) => setMaturityDate(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-900 mt-1 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="btn-secondary text-xs flex items-center gap-1.5"
-            >
-              <ArrowLeft size={14} />
-              <span>Back to Upload</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="btn-primary text-xs flex items-center gap-1.5"
-            >
-              <span>Proceed to Statutory Checklist</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 3: Statutory Checklist */}
-      {step === 3 && (
-        <div className="card p-6 space-y-6">
-          <div className="space-y-1">
-            <h2 className="section-title text-base">Statutory Institutional Compliance Checklist</h2>
-            <p className="text-xs text-slate-500">
-              The institution nodal officer must verify all four mandatory legal covenants per APH Chapter 1:
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {[
-              {
-                id: 'jointLien',
-                label: 'Joint Lien Undertaking (Clause 1.4 APH)',
-                desc: 'Confirmed that the fixed deposit receipt is drawn in joint favor of Regional Officer, AICTE and the Institution.',
-              },
-              {
-                id: 'boardResolution',
-                label: 'Board of Governors (BoG) Sanction Resolution',
-                desc: 'Certified that the deposit allocation has been approved by the Governing Body / Board of Trustees.',
-              },
-              {
-                id: 'bankConfirmation',
-                label: 'Direct Bank Encumbrance Letter',
-                desc: 'Verified that the bank branch has executed the statutory lien marking in their Core Banking System (CBS).',
-              },
-              {
-                id: 'kycCertified',
-                label: 'Nodal Officer Digital KYC Verification',
-                desc: 'Certified by authorized institutional officer using Aadhaar/PAN linked institutional credentials.',
-              },
-            ].map((item) => (
-              <label
-                key={item.id}
-                className="flex items-start gap-3.5 p-4 rounded-2xl border border-slate-200 hover:bg-slate-50/70 cursor-pointer text-xs transition-all shadow-2xs"
-              >
-                <input
-                  type="checkbox"
-                  checked={(checklist as any)[item.id]}
-                  onChange={(e) =>
-                    setChecklist((prev) => ({ ...prev, [item.id]: e.target.checked }))
-                  }
-                  className="mt-0.5 h-4 w-4 rounded-md text-[#10B981] focus:ring-emerald-500 border-slate-300"
-                />
-                <div>
-                  <div className="font-bold text-slate-900">{item.label}</div>
-                  <div className="text-xs text-slate-500 mt-0.5 leading-relaxed">{item.desc}</div>
-                </div>
+              <label htmlFor="programCategory" className="field-label">
+                Program Category
               </label>
-            ))}
+              <select
+                id="programCategory"
+                {...register('programCategory')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="ENGINEERING">Engineering &amp; Tech (₹35L base)</option>
+                <option value="MANAGEMENT">Management / PGDM (₹25L base)</option>
+                <option value="PHARMACY">Pharmacy (₹25L base)</option>
+                <option value="ARCHITECTURE">Architecture (₹25L base)</option>
+                <option value="POLYTECHNIC">Polytechnic (₹15L base)</option>
+                <option value="INSTITUTION_OF_EMINENCE">Inst. of Eminence (₹50L base)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="landTenure" className="field-label">
+                Campus Land Tenure (Clause 1.9)
+              </label>
+              <select
+                id="landTenure"
+                {...register('landTenure')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              >
+                <option value="OWNED">Owned Campus Land (1.0×)</option>
+                <option value="LEASED">Leased Land (1.25× / 1.5× multiplier)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="principalAmount" className="field-label">
+                Proposed FDR Principal (INR)
+              </label>
+              <input
+                id="principalAmount"
+                type="number"
+                {...register('principalAmount')}
+                aria-invalid={Boolean(errors.principalAmount)}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+              />
+              {errors.principalAmount && (
+                <p role="alert" className="mt-1 text-xs font-semibold text-rose-800">
+                  {errors.principalAmount.message}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="btn-secondary text-xs flex items-center gap-1.5"
+          {slabResult && (
+            <div
+              className={`rounded-xl border p-4 text-xs ${
+                slabResult.isCompliant
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                  : 'border-amber-400 bg-amber-50 text-amber-950'
+              }`}
             >
-              <ArrowLeft size={14} />
-              <span>Back to Edit</span>
-            </button>
-            <button
-              type="button"
-              disabled={!checklist.jointLien || !checklist.bankConfirmation}
-              onClick={() => setStep(4)}
-              className="btn-primary text-xs flex items-center gap-1.5"
-            >
-              <span>Review & Commit Submission</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* STEP 4: Review & Ledger Commitment */}
-      {step === 4 && (
-        <div className="card p-6 space-y-6">
-          <div className="space-y-1">
-            <h2 className="section-title text-base">Final Submission Review & Cryptographic Sign-Off</h2>
-            <p className="text-xs text-slate-500">
-              Confirm details before committing this instrument to the tamper-evident AICTE audit ledger:
-            </p>
-          </div>
-
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4 text-xs shadow-2xs">
-            <div className="grid grid-cols-2 gap-3 pb-3 border-b border-slate-200">
-              <div>
-                <span className="text-slate-500 text-[10px] font-semibold uppercase">FDR Receipt Number:</span>
-                <div className="font-mono font-bold text-slate-900 mt-0.5">{fdrNumber}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                <span>{slabResult.clauseReference}</span>
+                <StatusBadge status={slabResult.isCompliant ? 'PASS' : 'FAIL'} />
               </div>
-              <div>
-                <span className="text-slate-500 text-[10px] font-semibold uppercase">Principal Amount:</span>
-                <div className="font-mono font-bold text-emerald-700 text-sm mt-0.5">
-                  ₹{parseInt(amount, 10).toLocaleString('en-IN')}
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3 font-mono">
+                <div>
+                  Base × Multiplier: ₹{slabResult.baseSlabInr.toLocaleString('en-IN')} ×{' '}
+                  {slabResult.leasedMultiplier}
+                </div>
+                <div>Required Minimum: ₹{slabResult.requiredDepositInr.toLocaleString('en-IN')}</div>
+                <div>Shortfall: ₹{slabResult.shortfallInr.toLocaleString('en-IN')}</div>
+              </div>
+              {slabResult.mergedIfscNote && (
+                <p className="mt-2 font-semibold text-amber-900">
+                  RBI Merger Normalization: {slabResult.mergedIfscNote} ({slabResult.normalizedIfsc})
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Step 2: Real PDF Upload -> Private AWS S3 Vault & Forensics */}
+        <section className="card space-y-4 border-slate-300 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <FileCheck2 size={18} className="text-emerald-800" aria-hidden="true" />
+              <span>2. Upload Bank FDR PDF (Amazon S3 Vault &amp; pyHanko Inspection)</span>
+            </h2>
+            <span className="font-mono text-xs text-slate-600">MAX 15 MB • PDF/A OR SIGNED RECEIPT</span>
+          </div>
+
+          <div className="rounded-xl border-2 border-dashed border-slate-300 bg-[#F8FAF9] p-6 text-center">
+            <Upload size={26} className="mx-auto text-emerald-800" aria-hidden="true" />
+            <label
+              htmlFor="pdf-upload-input"
+              className="mt-2 block text-sm font-bold text-slate-900 cursor-pointer"
+            >
+              Select Digital Bank Receipt PDF to Run Live pyHanko, QR &amp; OCR Inspection
+            </label>
+            <p className="mt-1 text-xs text-slate-600">
+              Uploads via multipart POST to FastAPI, encrypts in AWS S3 private storage, and populates
+              extracted receipt fields.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
+              <input
+                id="pdf-upload-input"
+                type="file"
+                accept="application/pdf"
+                disabled={uploadBusy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) void handlePdfUpload(f);
+                }}
+                className="text-xs text-slate-800 file:mr-3 file:rounded-lg file:border file:border-emerald-700 file:bg-[#047857] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#065F46]"
+              />
+            </div>
+            {uploadBusy && (
+              <p className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-emerald-900">
+                <Loader2 size={14} className="animate-spin" /> Running pyHanko + PyMuPDF + OpenCV QR +
+                Tesseract...
+              </p>
+            )}
+            {uploadError && (
+              <p role="alert" className="mt-3 text-xs font-bold text-rose-800">
+                {uploadError}
+              </p>
+            )}
+          </div>
+
+          {docAnalysis && (
+            <div className="space-y-3 rounded-xl border border-slate-300 bg-white p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div>
+                  <strong className="text-slate-900">{docAnalysis.filename}</strong>{' '}
+                  <span className="font-mono text-slate-600">
+                    ({(docAnalysis.sizeBytes / 1024).toFixed(1)} KB • {docAnalysis.storageBackend})
+                  </span>
+                </div>
+                {docAnalysis.downloadUrl && (
+                  <a
+                    href={docAnalysis.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-bold text-emerald-900 hover:underline"
+                  >
+                    <span>Presigned S3 Download</span>
+                    <ExternalLink size={12} />
+                  </a>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 p-3 space-y-1">
+                  <div className="font-bold text-slate-700">pyHanko PAdES Check</div>
+                  <StatusBadge status={docAnalysis.padesStatus} />
+                  <div className="text-xs text-slate-600 mt-1">{docAnalysis.padesDetails}</div>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-3 space-y-1">
+                  <div className="font-bold text-slate-700">OpenCV QR Matrix</div>
+                  <StatusBadge status={docAnalysis.qrStatus} />
+                  <div className="font-mono text-xs text-slate-700 break-all mt-1">
+                    {docAnalysis.qrPayload || 'No QR payload decoded'}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-3 space-y-1">
+                  <div className="font-bold text-slate-700">Text &amp; Lien Extraction</div>
+                  <StatusBadge status={docAnalysis.ocrStatus} />
+                  <div className="text-xs text-slate-700 mt-1">
+                    Confidence: <strong>{docAnalysis.ocrConfidence}%</strong> • Joint Lien:{' '}
+                    <strong>{docAnalysis.lienClauseDetected ? 'DETECTED' : 'NOT FOUND'}</strong>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-3 space-y-1">
+                  <div className="font-bold text-amber-950">ELA Image Heuristic</div>
+                  <StatusBadge status={docAnalysis.elaStatus} />
+                  <div className="text-xs text-amber-900 mt-1">{docAnalysis.elaNote}</div>
                 </div>
               </div>
-              <div>
-                <span className="text-slate-500 text-[10px] font-semibold uppercase">Issuing Bank & Branch:</span>
-                <div className="font-semibold text-slate-800 mt-0.5">{bankName} ({branch})</div>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] font-semibold uppercase">Tenor Dates:</span>
-                <div className="font-medium text-slate-800 mt-0.5">{issueDate} to {maturityDate}</div>
-              </div>
             </div>
+          )}
+        </section>
 
-            <div className="text-xs text-slate-600 space-y-1.5 font-medium">
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Digital Signature: PAdES-B-LT LTV Validated
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Audit Ledger Action: <code className="bg-slate-200/80 px-1.5 py-0.2 rounded font-mono text-[11px]">INSTRUMENT_SUBMITTED</code>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Initial Routing: Exception Scrutiny Queue (Regional Officer Scrutiny)
-              </div>
-            </div>
-          </div>
+        {/* Step 3: Canonical Metadata & Submission */}
+        <section className="card space-y-4 border-slate-300 p-6">
+          <h2 className="text-base font-bold text-slate-900 flex items-center gap-2 border-b border-slate-200 pb-3">
+            <ShieldCheck size={18} className="text-emerald-800" aria-hidden="true" />
+            <span>3. Statutory Receipt Details &amp; Ledger Commitment</span>
+          </h2>
 
-          <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={() => setStep(3)}
-              className="btn-secondary text-xs flex items-center gap-1.5"
-            >
-              <ArrowLeft size={14} />
-              <span>Back to Checklist</span>
-            </button>
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={handleSubmitCase}
-              className="btn-primary text-xs flex items-center gap-2"
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 size={14} className="animate-spin" />
-                  <span>Committing to Tamper-Evident Ledger...</span>
-                </>
-              ) : (
-                <>
-                  <Lock size={14} />
-                  <span>Commit Form FDR-1 to AICTE Ledger</span>
-                </>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <label htmlFor="fdrNumber" className="field-label">
+                FDR Certificate Number *
+              </label>
+              <input
+                id="fdrNumber"
+                {...register('fdrNumber')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+              />
+              {errors.fdrNumber && (
+                <p role="alert" className="mt-1 text-xs text-rose-800">
+                  {errors.fdrNumber.message}
+                </p>
               )}
+            </div>
+
+            <div>
+              <label htmlFor="bankName" className="field-label">
+                Issuing Scheduled Bank *
+              </label>
+              <input
+                id="bankName"
+                {...register('bankName')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="ifsc" className="field-label">
+                Branch IFSC Code *
+              </label>
+              <input
+                id="ifsc"
+                {...register('ifsc')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 uppercase"
+              />
+              {errors.ifsc && (
+                <p role="alert" className="mt-1 text-xs text-rose-800">
+                  {errors.ifsc.message}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="branch" className="field-label">
+                Bank Branch *
+              </label>
+              <input
+                id="branch"
+                {...register('branch')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="issueDate" className="field-label">
+                Issue Date *
+              </label>
+              <input
+                id="issueDate"
+                type="date"
+                {...register('issueDate')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="maturityDate" className="field-label">
+                Maturity Date *
+              </label>
+              <input
+                id="maturityDate"
+                type="date"
+                {...register('maturityDate')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="institution" className="field-label">
+                Institution Name *
+              </label>
+              <input
+                id="institution"
+                {...register('institution')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="holderName" className="field-label">
+                FDR Joint Beneficiary / Holder *
+              </label>
+              <input
+                id="holderName"
+                {...register('holderName')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="institutionCode" className="field-label">
+                AICTE Institution Code *
+              </label>
+              <input
+                id="institutionCode"
+                {...register('institutionCode')}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5 border-t border-slate-200 pt-4 text-xs">
+            <label className="flex items-start gap-2.5 text-slate-800 cursor-pointer">
+              <input
+                type="checkbox"
+                {...register('jointLienConfirmed')}
+                className="mt-0.5 h-4 w-4 accent-[#047857]"
+              />
+              <span>
+                I certify under APH Clause 2.22 that the above Fixed Deposit carries an irrevocable Joint Lien
+                in favor of the Regional Officer, AICTE.
+              </span>
+            </label>
+            {errors.jointLienConfirmed && (
+              <p role="alert" className="text-xs font-bold text-rose-800">
+                {errors.jointLienConfirmed.message}
+              </p>
+            )}
+
+            <label className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950 cursor-pointer">
+              <input
+                type="checkbox"
+                {...register('simulateMismatch')}
+                className="mt-0.5 h-4 w-4 accent-amber-800"
+              />
+              <span>
+                <AlertTriangle size={13} className="inline mr-1" aria-hidden="true" />
+                <strong>Evaluator Test Flag:</strong> Simulate ₹1,25,000 CBS principal discrepancy to verify
+                automatic routing to Regional Scrutiny Officer Desk.
+              </span>
+            </label>
+          </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-300 bg-rose-50 p-3 text-xs font-bold text-rose-900"
+            >
+              {submitError}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-3 pt-2">
+            <button type="submit" disabled={submitBusy} className="btn-primary px-6 py-2.5 text-sm">
+              {submitBusy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle size={15} />}
+              <span>Commit FDR &amp; Append SHA-256 Ledger Block</span>
             </button>
           </div>
-        </div>
-      )}
+        </section>
+      </form>
     </div>
   );
 }

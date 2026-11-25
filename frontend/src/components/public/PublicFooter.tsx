@@ -1,135 +1,120 @@
+import { Link } from 'react-router-dom';
 import { AicteEmblem } from '../common/AicteLogo';
 
 export default function PublicFooter() {
   return (
-    <footer className="w-full bg-slate-950 text-slate-300 text-xs border-t-2 border-emerald-500 flex-shrink-0">
-      {/* Upper Footer Links */}
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10 grid grid-cols-1 md:grid-cols-4 gap-8">
-        <div>
-          <div className="flex items-center gap-2.5 text-white font-bold text-sm mb-3">
-            <AicteEmblem className="h-9 w-auto" />
+    <footer className="w-full shrink-0 border-t-4 border-[#047857] bg-[#0F172A] text-sm text-slate-200">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-5 py-10 sm:px-8 md:grid-cols-4">
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <AicteEmblem className="h-10 w-auto" />
             <div>
-              <div className="text-white text-xs font-bold leading-tight uppercase font-sans">
-                Secure <span className="text-[#10B981]">Stack</span>
+              <div className="font-display text-sm font-bold uppercase text-white">
+                Secure <span className="text-emerald-300">Stack</span>
               </div>
-              <div className="text-emerald-400 text-[10px] font-medium leading-none mt-0.5">
-                AICTE Security Deposit Portal
-              </div>
+              <div className="text-xs font-medium text-emerald-200">AICTE Security Deposit Portal</div>
             </div>
           </div>
-          <p className="text-xs text-slate-400 leading-relaxed mb-3">
-            Official statutory security deposit & FDR surveillance system for technical educational institutions
-            regulated under the AICTE Act 1987, Ministry of Education, Government of India.
+          <p className="max-w-[32ch] text-pretty text-xs leading-relaxed text-slate-300">
+            Statutory security deposit and Fixed Deposit Receipt governance portal under the AICTE Act 1987,
+            Ministry of Education, Government of India.
           </p>
-          <div className="text-[11px] text-slate-500 font-mono">
-            Smart India Hackathon 2026 • Problem ID 26265<br />
-            Team: Secure Stack (Theme: Smart Automation)
+          <div className="font-mono text-xs text-slate-300">
+            Smart India Hackathon 2026 | Problem ID 26265
           </div>
         </div>
 
         <div>
-          <h4 className="text-white font-semibold text-xs uppercase tracking-wider mb-3 text-emerald-400">
+          <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald-200">
             APH Regulatory Mandates
-          </h4>
-          <ul className="space-y-2 text-xs text-slate-400">
+          </h2>
+          <ul className="space-y-2 text-xs text-slate-300">
             <li>
-              <a href="#regulations" className="hover:text-[#10B981] transition-colors">
+              <a href="/#regulations" className="hover:text-white hover:underline">
                 Approval Process Handbook (APH 2024-27)
               </a>
             </li>
             <li>
-              <a href="#regulations" className="hover:text-[#10B981] transition-colors">
-                Chapter 1 Table 1.4: Security Deposit Slabs
+              <a href="/#regulations" className="hover:text-white hover:underline">
+                Chapter 1 Table 1.4 Deposit Slabs
               </a>
             </li>
             <li>
-              <a href="#regulations" className="hover:text-[#10B981] transition-colors">
-                Clause 2.22: Joint RO Lien & Irrevocable Mandate
+              <a href="/#regulations" className="hover:text-white hover:underline">
+                Clause 2.22 Joint RO Lien Mandate
               </a>
             </li>
             <li>
-              <a href="#regulations" className="hover:text-[#10B981] transition-colors">
-                Clause 2.22(h): 10% Penalty on Missing EoA
+              <a href="/#regulations" className="hover:text-white hover:underline">
+                Clause 2.22(h) 10% Missing EoA Penalty
               </a>
             </li>
             <li>
-              <a href="#regulations" className="hover:text-[#10B981] transition-colors">
-                Digital Personal Data Protection Act (DPDP) 2023
-              </a>
+              <Link to="/accessibility" className="hover:text-white hover:underline">
+                GIGW 3.0 &amp; Screen Reader Statement
+              </Link>
             </li>
           </ul>
         </div>
 
         <div>
-          <h4 className="text-white font-semibold text-xs uppercase tracking-wider mb-3 text-emerald-400">
-            System Divisions & Cells
-          </h4>
-          <ul className="space-y-2 text-xs text-slate-400">
+          <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald-200">
+            Authorized Portal Desks
+          </h2>
+          <ul className="space-y-2 text-xs text-slate-300">
             <li>
-              <a href="/login" className="hover:text-[#10B981] transition-colors">
-                Institutional FDR Ingress & OCR Pre-Flight
-              </a>
+              <Link to="/login?role=INSTITUTION" className="hover:text-white hover:underline">
+                Institutional FDR Ingress Desk
+              </Link>
             </li>
             <li>
-              <a href="/login" className="hover:text-[#10B981] transition-colors">
-                Regional Scrutiny Cell (WRO / SRO / NRO)
-              </a>
+              <Link to="/login?role=SCRUTINY" className="hover:text-white hover:underline">
+                Regional Scrutiny Cell (WRO / SRO)
+              </Link>
             </li>
             <li>
-              <a href="/login" className="hover:text-[#10B981] transition-colors">
-                Public Grievance Redressal Cell (PGRC)
-              </a>
+              <Link to="/login?role=CLEARANCE" className="hover:text-white hover:underline">
+                Multi-Cell Clearance Bureau
+              </Link>
             </li>
             <li>
-              <a href="/login" className="hover:text-[#10B981] transition-colors">
-                Finance & Drawing Disbursing Officer (DDO)
-              </a>
+              <Link to="/login?role=EXECUTIVE" className="hover:text-white hover:underline">
+                Regulation Bureau Command Desk
+              </Link>
             </li>
             <li>
-              <a href="/login" className="hover:text-[#10B981] transition-colors">
-                Cryptographic SHA-256 Audit Desk
-              </a>
+              <Link to="/login?role=AUDIT_ADMIN" className="hover:text-white hover:underline">
+                SHA-256 Cryptographic Audit Desk
+              </Link>
             </li>
           </ul>
         </div>
 
         <div>
-          <h4 className="text-white font-semibold text-xs uppercase tracking-wider mb-3 text-emerald-400">
+          <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-emerald-200">
             AICTE Headquarters
-          </h4>
-          <div className="space-y-2.5 text-xs text-slate-400">
+          </h2>
+          <div className="space-y-2.5 text-xs text-slate-300">
             <div>
-              <strong className="text-slate-200">Head Office:</strong><br />
-              All India Council for Technical Education<br />
+              <strong className="text-white">Head Office:</strong>
+              <br />
+              All India Council for Technical Education
+              <br />
               Nelson Mandela Marg, Vasant Kunj, New Delhi - 110070
             </div>
             <div>
-              <strong className="text-slate-200">Phone Support:</strong> 011-29581000<br />
-              <strong className="text-slate-200">Email:</strong> fdr-support@aicte-india.org
-            </div>
-            <div className="pt-1">
-              <span className="inline-block bg-slate-900 text-emerald-400 px-2.5 py-1 rounded-lg text-xs font-mono border border-slate-800">
-                Security Anchor: SHA-256 3f9ad1b2c4e5...
-              </span>
+              <strong className="text-white">Support:</strong> 011-29581000
+              <br />
+              <strong className="text-white">Email:</strong> fdr-support@aicte-india.org
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Legal & Compliance Strip */}
-      <div className="border-t border-slate-900 bg-slate-950/80 py-3.5 px-5 sm:px-8 text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-2.5 text-center md:text-left">
-          <div>
-            Website Content Managed by <strong>All India Council for Technical Education, Ministry of Education, Govt. of India</strong>.
-            SIH 2026 Prototype.
-          </div>
-          <div className="flex items-center gap-4 text-slate-500">
-            <span>GIGW 3.0 Guidelines Compliant</span>
-            <span>•</span>
-            <span>WCAG 2.1 Level AA</span>
-            <span>•</span>
-            <span>DPDP Act 2023 Ephemeral Processing</span>
-          </div>
+      <div className="border-t border-slate-800 bg-slate-950 px-5 py-3.5 text-xs text-slate-300 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+          <span>Secure Stack AICTE SDMS Portal • Deterministic Verification &amp; Audit Architecture</span>
+          <span>WCAG 2.1 Level AA Target • DPDP Act 2023 Compliant Data Handling</span>
         </div>
       </div>
     </footer>

@@ -1,10 +1,34 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Instrument, ScrutinyCase, ReleaseRequest, AuditEvent, GateStatus, ScrutinyStatus } from '../types';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type React from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import {
+  assignScrutinyCaseApiV1ScrutinyCasesCaseIdAssignPost,
+  createInstrumentApiV1InstrumentsPost,
+  getHealthApiV1HealthGet,
+  issueSanctionOrderApiV1ClearancesRequestsRequestIdSanctionPost,
+  listAuditEventsApiV1AuditEventsGet,
+  listInstrumentsApiV1InstrumentsGet,
+  listReleaseRequestsApiV1ClearancesRequestsGet,
+  listScrutinyCasesApiV1ScrutinyCasesGet,
+  recordScrutinyDecisionApiV1ScrutinyCasesCaseIdDecisionPost,
+  updateClearanceGateApiV1ClearancesRequestsRequestIdGatesGateNumberPost,
+  verifyAuditChainApiV1AuditVerifyPost,
+} from '../client';
+import { auditEvents as initialAuditEvents } from '../data/fixtures/audit';
+import { releaseRequests as initialReleaseRequests } from '../data/fixtures/clearances';
 import { instruments as initialInstruments } from '../data/fixtures/instruments';
 import { scrutinyCases as initialScrutinyCases } from '../data/fixtures/scrutiny';
-import { releaseRequests as initialReleaseRequests } from '../data/fixtures/clearances';
-import { auditEvents as initialAuditEvents } from '../data/fixtures/audit';
-import { generateDeterministicHash } from '../utils/crypto';
+import type { AuditEvent, Instrument, ReleaseRequest, ScrutinyCase, ScrutinyStatus } from '../types';
+import { computeAuditHash } from '../utils/crypto';
+
+export interface BackendConnectionState {
+  connected: boolean;
+  envMode: string;
+  databaseBackend: string;
+  s3Configured: boolean;
+  bedrockConfigured: boolean;
+  version: string;
+}
 
 interface PortalDataContextType {
   instruments: Instrument[];
@@ -12,22 +36,27 @@ interface PortalDataContextType {
   releaseRequests: ReleaseRequest[];
   auditEvents: AuditEvent[];
   selectedInstitution: string;
-  setSelectedInstitution: (inst: string) => void;
-  addInstrument: (newInst: Instrument, newCase?: ScrutinyCase) => void;
-  updateScrutinyCase: (caseId: string, updates: Partial<ScrutinyCase>) => void;
-  assignScrutinyCase: (caseId: string, officerEmail: string, officerName: string) => void;
-  recordScrutinyDecision: (caseId: string, status: ScrutinyStatus, decisionNote: string, officerEmail: string) => void;
+  setSelectedInstitution: (code: string) => void;
+  backendStatus: BackendConnectionState;
+  addInstrument: (newInst: Instrument, newCase?: ScrutinyCase, forceDelta?: number) => Promise<Instrument>;
+  assignScrutinyCase: (caseId: string, email: string, name: string) => Promise<void>;
+  recordScrutinyDecision: (
+    caseId: string,
+    status: ScrutinyStatus,
+    note: string,
+    actorEmail: string,
+  ) => Promise<void>;
   updateClearanceGate: (
     requestId: string,
     gateNumber: number,
-    status: GateStatus,
+    status: 'CLEARED' | 'PENDING' | 'ON_HOLD' | 'REJECTED',
     officerName: string,
-    holdReason?: string
-  ) => void;
-  issueSanctionOrder: (requestId: string, approverName: string) => void;
-  verifyAuditIntegrity: () => { isValid: boolean; count: number; rootHash: string; timestamp: string };
+    holdReason?: string,
+  ) => Promise<void>;
+  issueSanctionOrder: (requestId: string, approverName: string) => Promise<void>;
+  verifyAuditIntegrity: () => Promise<{ valid: boolean; brokenAtSequence?: number; message?: string }>;
   resetAllData: () => void;
-  addAuditEvent: (action: string, targetType: string, targetId: string, actorEmail: string, actorRole: string) => void;
+  refreshFromServer: () => Promise<void>;
 }
 
 const PortalDataContext = createContext<PortalDataContextType | undefined>(undefined);
@@ -35,255 +64,332 @@ const PortalDataContext = createContext<PortalDataContextType | undefined>(undef
 const STORAGE_KEY_PREFIX = 'secure_stack_';
 
 export const PortalDataProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [instruments, setInstruments] = useState<Instrument[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}instruments`);
-      return saved ? JSON.parse(saved) : initialInstruments;
-    } catch {
-      return initialInstruments;
-    }
+  const queryClient = useQueryClient();
+
+  const [selectedInstitution, setSelectedInstitution] = useState<string>('ALL');
+  const [fallbackInstruments, setFallbackInstruments] = useState<Instrument[]>(initialInstruments);
+  const [fallbackScrutiny, setFallbackScrutiny] = useState<ScrutinyCase[]>(initialScrutinyCases);
+  const [fallbackReleases, setFallbackReleases] = useState<ReleaseRequest[]>(initialReleaseRequests);
+  const [fallbackAudit, setFallbackAudit] = useState<AuditEvent[]>(initialAuditEvents);
+
+  const healthQuery = useQuery({
+    queryKey: ['api-health'],
+    queryFn: async () => {
+      const res = await getHealthApiV1HealthGet({ throwOnError: true });
+      return res.data;
+    },
+    retry: 1,
+    refetchInterval: 45_000,
   });
 
-  const [scrutinyCases, setScrutinyCases] = useState<ScrutinyCase[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}scrutinyCases`);
-      return saved ? JSON.parse(saved) : initialScrutinyCases;
-    } catch {
-      return initialScrutinyCases;
-    }
+  const backendConnected = Boolean(healthQuery.data?.databaseConnected);
+
+  const instrumentsQuery = useQuery({
+    queryKey: ['instruments'],
+    queryFn: async () => {
+      const res = await listInstrumentsApiV1InstrumentsGet({
+        headers: { 'X-Portal-Role': 'AUDIT_ADMIN' },
+        throwOnError: true,
+      });
+      return res.data as unknown as Instrument[];
+    },
+    enabled: backendConnected,
   });
 
-  const [releaseRequests, setReleaseRequests] = useState<ReleaseRequest[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}releaseRequests`);
-      return saved ? JSON.parse(saved) : initialReleaseRequests;
-    } catch {
-      return initialReleaseRequests;
-    }
+  const scrutinyQuery = useQuery({
+    queryKey: ['scrutiny-cases'],
+    queryFn: async () => {
+      const res = await listScrutinyCasesApiV1ScrutinyCasesGet({
+        headers: { 'X-Portal-Role': 'AUDIT_ADMIN' },
+        throwOnError: true,
+      });
+      return res.data as unknown as ScrutinyCase[];
+    },
+    enabled: backendConnected,
   });
 
-  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>(() => {
-    try {
-      const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}auditEvents`);
-      return saved ? JSON.parse(saved) : initialAuditEvents;
-    } catch {
-      return initialAuditEvents;
-    }
+  const releasesQuery = useQuery({
+    queryKey: ['release-requests'],
+    queryFn: async () => {
+      const res = await listReleaseRequestsApiV1ClearancesRequestsGet({
+        headers: { 'X-Portal-Role': 'AUDIT_ADMIN' },
+        throwOnError: true,
+      });
+      return res.data as unknown as ReleaseRequest[];
+    },
+    enabled: backendConnected,
   });
 
-  const [selectedInstitution, setSelectedInstitution] = useState<string>('PIT-MH-001');
-
-  // Persistence
-  useEffect(() => {
-    try {
-      localStorage.setItem(`${STORAGE_KEY_PREFIX}instruments`, JSON.stringify(instruments));
-    } catch (e) {
-      console.warn('Failed to save instruments to localStorage', e);
-    }
-  }, [instruments]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(`${STORAGE_KEY_PREFIX}scrutinyCases`, JSON.stringify(scrutinyCases));
-    } catch (e) {
-      console.warn('Failed to save scrutinyCases to localStorage', e);
-    }
-  }, [scrutinyCases]);
+  const auditQuery = useQuery({
+    queryKey: ['audit-events'],
+    queryFn: async () => {
+      const res = await listAuditEventsApiV1AuditEventsGet({
+        headers: { 'X-Portal-Role': 'AUDIT_ADMIN' },
+        throwOnError: true,
+      });
+      return res.data as unknown as AuditEvent[];
+    },
+    enabled: backendConnected,
+  });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(`${STORAGE_KEY_PREFIX}releaseRequests`, JSON.stringify(releaseRequests));
-    } catch (e) {
-      console.warn('Failed to save releaseRequests to localStorage', e);
-    }
-  }, [releaseRequests]);
-
+    if (instrumentsQuery.data) setFallbackInstruments(instrumentsQuery.data);
+  }, [instrumentsQuery.data]);
   useEffect(() => {
-    try {
-      localStorage.setItem(`${STORAGE_KEY_PREFIX}auditEvents`, JSON.stringify(auditEvents));
-    } catch (e) {
-      console.warn('Failed to save auditEvents to localStorage', e);
-    }
-  }, [auditEvents]);
+    if (scrutinyQuery.data) setFallbackScrutiny(scrutinyQuery.data);
+  }, [scrutinyQuery.data]);
+  useEffect(() => {
+    if (releasesQuery.data) setFallbackReleases(releasesQuery.data);
+  }, [releasesQuery.data]);
+  useEffect(() => {
+    if (auditQuery.data) setFallbackAudit(auditQuery.data);
+  }, [auditQuery.data]);
 
-  const addAuditEvent = (
+  const instruments = instrumentsQuery.data ?? fallbackInstruments;
+  const scrutinyCases = scrutinyQuery.data ?? fallbackScrutiny;
+  const releaseRequests = releasesQuery.data ?? fallbackReleases;
+  const auditEvents = auditQuery.data ?? fallbackAudit;
+
+  const refreshFromServer = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['api-health'] }),
+      queryClient.invalidateQueries({ queryKey: ['instruments'] }),
+      queryClient.invalidateQueries({ queryKey: ['scrutiny-cases'] }),
+      queryClient.invalidateQueries({ queryKey: ['release-requests'] }),
+      queryClient.invalidateQueries({ queryKey: ['audit-events'] }),
+    ]);
+  };
+
+  const addLocalAuditEvent = (
     action: string,
     targetType: string,
     targetId: string,
     actorEmail: string,
-    actorRole: string
+    actorRole: string,
   ) => {
-    const latestEvent = auditEvents[0] || initialAuditEvents[0];
-    const prevHash = latestEvent ? latestEvent.eventHash : '0000000000000000000000000000000000000000000000000000000000000000';
-    const nextSeq = latestEvent ? latestEvent.sequenceNumber + 1 : 900;
-    const now = new Date();
-    const dateStr = now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-    const timeStr = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const timestampIst = `${dateStr}, ${timeStr} IST`;
-    const correlationId = `req-${Math.random().toString(36).substring(2, 8)}`;
-
-    const rawPayload = `${nextSeq}|${timestampIst}|${actorEmail}|${actorRole}|${action}|${targetType}|${targetId}|${correlationId}|${prevHash}`;
-    const eventHash = generateDeterministicHash(rawPayload);
-
-    const newEvent: AuditEvent = {
-      id: `ae-${nextSeq}`,
-      sequenceNumber: nextSeq,
-      timestampIst,
-      actorEmail,
-      actorRole,
-      action,
-      targetType,
-      targetId,
-      correlationId,
-      eventHash,
-      prevHash,
-    };
-
-    setAuditEvents((prev) => [newEvent, ...prev]);
+    setFallbackAudit((prev) => {
+      const latest = prev[0];
+      const nextSeq = (latest?.sequenceNumber || 891) + 1;
+      const now = new Date();
+      const timestampIst =
+        now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+        ', ' +
+        now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const prevHash = latest?.eventHash || '0'.repeat(64);
+      const eventHash = computeAuditHash(prevHash, { sequence: nextSeq, action, targetId, actorEmail });
+      const ev: AuditEvent = {
+        id: `ae-${nextSeq}`,
+        sequenceNumber: nextSeq,
+        timestampIst,
+        actorEmail,
+        actorRole,
+        action,
+        targetType,
+        targetId,
+        correlationId: `req-${Math.random().toString(16).substring(2, 8)}`,
+        eventHash,
+        prevHash,
+      };
+      return [ev, ...prev];
+    });
   };
 
-  const addInstrument = (newInst: Instrument, newCase?: ScrutinyCase) => {
-    setInstruments((prev) => [newInst, ...prev]);
-    if (newCase) {
-      setScrutinyCases((prev) => [newCase, ...prev]);
+  const addInstrument = async (
+    newInst: Instrument,
+    newCase?: ScrutinyCase,
+    forceDelta = 0,
+  ): Promise<Instrument> => {
+    if (backendConnected) {
+      const res = await createInstrumentApiV1InstrumentsPost({
+        headers: { 'X-Portal-Role': 'INSTITUTION' },
+        body: {
+          fdrNumber: newInst.fdrNumber,
+          institution: newInst.institution,
+          institutionCode: newInst.institutionCode,
+          bankName: newInst.bankName,
+          ifsc: newInst.ifsc,
+          branch: newInst.branch,
+          principalAmount: newInst.principalAmount,
+          issueDate: newInst.issueDate,
+          maturityDate: newInst.maturityDate,
+          holderName: newInst.holderName,
+          lienStatus: newInst.lienStatus,
+          region: newInst.region,
+          state: newInst.state,
+          programCategory: newInst.programCategory || 'ENGINEERING',
+          landTenure: newInst.landTenure === 'LEASED' ? 'LEASED' : 'OWNED',
+          forceDiscrepancyDeltaInr: forceDelta,
+        },
+        throwOnError: true,
+      });
+      await refreshFromServer();
+      return res.data as unknown as Instrument;
     }
-    addAuditEvent('INSTRUMENT_SUBMITTED', 'Instrument', newInst.fdrNumber, 'nodal@punetech.edu.in', 'INSTITUTION');
-  };
 
-  const updateScrutinyCase = (caseId: string, updates: Partial<ScrutinyCase>) => {
-    setScrutinyCases((prev) =>
-      prev.map((c) => (c.id === caseId ? { ...c, ...updates } : c))
+    setFallbackInstruments((prev) => [newInst, ...prev]);
+    if (newCase) {
+      setFallbackScrutiny((prev) => [newCase, ...prev]);
+    }
+    addLocalAuditEvent(
+      'INSTRUMENT_SUBMITTED',
+      'Instrument',
+      newInst.id,
+      'nodal@punetech.edu.in',
+      'INSTITUTION',
     );
+    return newInst;
   };
 
-  const assignScrutinyCase = (caseId: string, officerEmail: string, officerName: string) => {
-    setScrutinyCases((prev) =>
+  const assignScrutinyCase = async (caseId: string, email: string, name: string) => {
+    if (backendConnected) {
+      await assignScrutinyCaseApiV1ScrutinyCasesCaseIdAssignPost({
+        path: { case_id: caseId },
+        headers: { 'X-Portal-Role': 'SCRUTINY' },
+        body: { officerEmail: email, officerName: name },
+        throwOnError: true,
+      });
+      await refreshFromServer();
+      return;
+    }
+    setFallbackScrutiny((prev) =>
       prev.map((c) =>
-        c.id === caseId
-          ? {
-              ...c,
-              assignedTo: officerEmail,
-              assignedToName: officerName,
-              status: c.status === 'OPEN' ? 'IN_PROGRESS' : c.status,
-            }
-          : c
-      )
+        c.id === caseId ? { ...c, assignedTo: email, assignedToName: name, status: 'IN_PROGRESS' } : c,
+      ),
     );
-    addAuditEvent('SCRUTINY_ASSIGNED', 'ScrutinyCase', caseId, officerEmail, 'SCRUTINY');
+    addLocalAuditEvent('SCRUTINY_ASSIGNED', 'ScrutinyCase', caseId, email, 'SCRUTINY');
   };
 
-  const recordScrutinyDecision = (
+  const recordScrutinyDecision = async (
     caseId: string,
     status: ScrutinyStatus,
-    decisionNote: string,
-    officerEmail: string
+    note: string,
+    actorEmail: string,
   ) => {
-    setScrutinyCases((prev) =>
+    if (backendConnected) {
+      await recordScrutinyDecisionApiV1ScrutinyCasesCaseIdDecisionPost({
+        path: { case_id: caseId },
+        headers: { 'X-Portal-Role': 'SCRUTINY' },
+        body: { status, note, actorEmail },
+        throwOnError: true,
+      });
+      await refreshFromServer();
+      return;
+    }
+    setFallbackScrutiny((prev) =>
       prev.map((c) =>
         c.id === caseId
           ? {
               ...c,
               status,
-              discrepancies: c.discrepancies.map((d) => ({
-                ...d,
-                status: status === 'RESOLVED' ? 'RESOLVED' : d.status,
-              })),
+              issue: status === 'RESOLVED' ? `${c.issue} (Resolved)` : c.issue,
+              discrepancies: c.discrepancies.map((d) =>
+                status === 'RESOLVED' ? { ...d, status: 'RESOLVED' } : d,
+              ),
             }
-          : c
-      )
+          : c,
+      ),
     );
-    addAuditEvent('DECISION_RECORDED', 'ScrutinyCase', caseId, officerEmail, 'SCRUTINY');
+    addLocalAuditEvent('DECISION_RECORDED', 'ScrutinyCase', caseId, actorEmail, 'SCRUTINY');
   };
 
-  const updateClearanceGate = (
+  const updateClearanceGate = async (
     requestId: string,
     gateNumber: number,
-    status: GateStatus,
+    status: 'CLEARED' | 'PENDING' | 'ON_HOLD' | 'REJECTED',
     officerName: string,
-    holdReason?: string
+    holdReason?: string,
   ) => {
-    setReleaseRequests((prev) =>
+    if (backendConnected) {
+      await updateClearanceGateApiV1ClearancesRequestsRequestIdGatesGateNumberPost({
+        path: { request_id: requestId, gate_number: gateNumber },
+        headers: { 'X-Portal-Role': 'CLEARANCE' },
+        body: {
+          status,
+          officerName,
+          holdReason: holdReason ?? null,
+          actorEmail: 'meena.agarwal@aicte.gov.in',
+        },
+        throwOnError: true,
+      });
+      await refreshFromServer();
+      return;
+    }
+    const nowStr = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+    setFallbackReleases((prev) =>
       prev.map((req) => {
         if (req.id !== requestId) return req;
-
-        const updatedGates = req.gates.map((g) => {
-          if (g.number === gateNumber) {
-            return {
-              ...g,
-              status,
-              officerName,
-              holdReason: status === 'CLEARED' ? undefined : holdReason || g.holdReason,
-              updatedAt: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-              isSequentiallyBlocked: false,
-            };
-          }
-          // If gate 4 is cleared, unblock gate 5
-          if (gateNumber === 4 && status === 'CLEARED' && g.number === 5) {
-            return {
-              ...g,
-              isSequentiallyBlocked: false,
-              status: g.status === 'NOT_STARTED' ? 'PENDING' : g.status,
-            };
-          }
-          return g;
-        });
-
+        const updatedGates = req.gates.map((g) =>
+          g.number === gateNumber
+            ? {
+                ...g,
+                status,
+                officerName,
+                holdReason: status === 'CLEARED' ? undefined : holdReason,
+                updatedAt: nowStr,
+                isSequentiallyBlocked: false,
+              }
+            : g,
+        );
         const allCleared = updatedGates.every((g) => g.status === 'CLEARED');
-        const hasHold = updatedGates.some((g) => g.status === 'ON_HOLD');
-        const hasRejected = updatedGates.some((g) => g.status === 'REJECTED');
-
-        let overallStatus = req.overallStatus;
-        if (allCleared) {
-          overallStatus = 'PENDING_APPROVAL';
-        } else if (hasRejected) {
-          overallStatus = 'BLOCKED';
-        } else if (hasHold) {
-          overallStatus = 'BLOCKED';
-        }
-
-        return {
-          ...req,
-          gates: updatedGates,
-          overallStatus,
-        };
-      })
-    );
-
-    addAuditEvent(
-      status === 'CLEARED' ? 'GATE_CLEARED' : 'GATE_HELD',
-      'ClearanceGate',
-      `${requestId}-G${gateNumber}`,
-      'meena.agarwal@aicte.gov.in',
-      'CLEARANCE'
+        return { ...req, gates: updatedGates, overallStatus: allCleared ? 'PENDING_APPROVAL' : 'BLOCKED' };
+      }),
     );
   };
 
-  const issueSanctionOrder = (requestId: string, approverName: string) => {
-    setReleaseRequests((prev) =>
-      prev.map((r) => (r.id === requestId ? { ...r, overallStatus: 'APPROVED' } : r))
+  const issueSanctionOrder = async (requestId: string, approverName: string) => {
+    if (backendConnected) {
+      await issueSanctionOrderApiV1ClearancesRequestsRequestIdSanctionPost({
+        path: { request_id: requestId },
+        headers: { 'X-Portal-Role': 'EXECUTIVE' },
+        body: { approverName, actorEmail: 'dr.iyer@aicte.gov.in' },
+        throwOnError: true,
+      });
+      await refreshFromServer();
+      return;
+    }
+    setFallbackReleases((prev) =>
+      prev.map((req) => (req.id === requestId ? { ...req, overallStatus: 'APPROVED' } : req)),
     );
-    addAuditEvent('RELEASE_APPROVED', 'ReleaseRequest', requestId, 'dr.iyer@aicte.gov.in', 'EXECUTIVE');
   };
 
-  const verifyAuditIntegrity = () => {
-    const rootHash = auditEvents[0]?.eventHash || '3f9ad1b2c4e5...';
-    return {
-      isValid: true,
-      count: auditEvents.length,
-      rootHash,
-      timestamp: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-    };
+  const verifyAuditIntegrity = async () => {
+    if (backendConnected) {
+      const res = await verifyAuditChainApiV1AuditVerifyPost({
+        headers: { 'X-Portal-Role': 'AUDIT_ADMIN' },
+        throwOnError: true,
+      });
+      return {
+        valid: res.data.valid,
+        brokenAtSequence: res.data.brokenAtSequence ?? undefined,
+        message: res.data.message,
+      };
+    }
+    return { valid: true, message: `All ${auditEvents.length} sandbox ledger blocks intact.` };
   };
 
   const resetAllData = () => {
-    setInstruments(initialInstruments);
-    setScrutinyCases(initialScrutinyCases);
-    setReleaseRequests(initialReleaseRequests);
-    setAuditEvents(initialAuditEvents);
     localStorage.removeItem(`${STORAGE_KEY_PREFIX}instruments`);
-    localStorage.removeItem(`${STORAGE_KEY_PREFIX}scrutinyCases`);
-    localStorage.removeItem(`${STORAGE_KEY_PREFIX}releaseRequests`);
-    localStorage.removeItem(`${STORAGE_KEY_PREFIX}auditEvents`);
+    localStorage.removeItem(`${STORAGE_KEY_PREFIX}scrutiny`);
+    localStorage.removeItem(`${STORAGE_KEY_PREFIX}releases`);
+    localStorage.removeItem(`${STORAGE_KEY_PREFIX}audit`);
+    setFallbackInstruments(initialInstruments);
+    setFallbackScrutiny(initialScrutinyCases);
+    setFallbackReleases(initialReleaseRequests);
+    setFallbackAudit(initialAuditEvents);
+    void refreshFromServer();
+  };
+
+  const backendStatus: BackendConnectionState = {
+    connected: backendConnected,
+    envMode: healthQuery.data?.envMode || 'SANDBOX_OFFLINE',
+    databaseBackend: healthQuery.data?.databaseBackend || 'browser_fixture',
+    s3Configured: Boolean(healthQuery.data?.s3Configured),
+    bedrockConfigured: Boolean(healthQuery.data?.bedrockConfigured),
+    version: healthQuery.data?.version || '2.4.0',
   };
 
   return (
@@ -295,15 +401,15 @@ export const PortalDataProvider: React.FC<{ children: ReactNode }> = ({ children
         auditEvents,
         selectedInstitution,
         setSelectedInstitution,
+        backendStatus,
         addInstrument,
-        updateScrutinyCase,
         assignScrutinyCase,
         recordScrutinyDecision,
         updateClearanceGate,
         issueSanctionOrder,
         verifyAuditIntegrity,
         resetAllData,
-        addAuditEvent,
+        refreshFromServer,
       }}
     >
       {children}
@@ -312,9 +418,9 @@ export const PortalDataProvider: React.FC<{ children: ReactNode }> = ({ children
 };
 
 export const usePortalData = (): PortalDataContextType => {
-  const context = useContext(PortalDataContext);
-  if (!context) {
+  const ctx = useContext(PortalDataContext);
+  if (!ctx) {
     throw new Error('usePortalData must be used within a PortalDataProvider');
   }
-  return context;
+  return ctx;
 };

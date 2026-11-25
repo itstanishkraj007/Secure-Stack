@@ -1,19 +1,19 @@
-# Infrastructure and deployment
+# Infrastructure & AWS Deployment Architecture
 
-## Local
-Docker Compose provides PostgreSQL, MinIO and Redis for development. Spring Boot, Python and React run as separate developer processes initially.
+Secure Stack runs the backend and stateful storage exclusively on **AWS (`ap-southeast-2`, Sydney)** paired with the **Vercel frontend** (`https://secure-stack-portal.vercel.app`).
 
-## AWS deployment proposal
-1. Create separate development/staging/production environments.
-2. Provision private S3 bucket with encryption, block-public-access, lifecycle and access logging appropriate to approved retention.
-3. Provision RDS PostgreSQL in private subnets with backups and restricted security groups.
-4. Deploy Spring Boot API to App Runner or ECS Fargate.
-5. Deploy Python API/worker separately; worker must have no public ingress unless required.
-6. Provision the chosen Celery broker.
-7. Use Secrets Manager / Parameter Store and IAM roles.
-8. Configure CloudWatch logs, metrics, alarms and retention.
-9. Use GitHub Actions with OIDC role assumption when supported.
-10. Configure Vercel production environment variables and restrict CORS to approved frontend domains.
-11. Add TLS, domain, rate limiting, backup restore test, incident/runbook and cost alerts.
+## Provisioned AWS Stack (`infra/tofu`)
+1. **OpenTofu IaC (`infra/tofu/`)**: Provisions and hardens the full AWS stack in `ap-southeast-2`.
+2. **Amazon S3 Private Vault (`secure-stack-vault-853184314049-ap-southeast-2`)**: Block Public Access enabled on all 4 flags, server-side encryption (AES-256), object versioning, and CORS restricted to approved frontend origins.
+3. **Amazon RDS PostgreSQL 16 (`db.t4g.micro`)**: Encrypted at rest, private subnets only (`publicly_accessible = false`), IAM DB authentication enabled, security group restricted exclusively to ECS Fargate tasks on TCP 5432, and database credentials injected through **AWS Secrets Manager**.
+4. **Amazon ECR + AWS CodeBuild**: Builds `api/Dockerfile` (Python 3.12 + Pango/WeasyPrint/Tesseract/Poppler) and pushes immutable tags (`v2.4.0-1`) to `secure-stack-api`.
+5. **Amazon ECS Fargate + ALB + Amazon CloudFront HTTPS**: Fargate service runs FastAPI on port 8000 behind an ALB whose security group permits inbound HTTP strictly from the AWS CloudFront Origin-Facing Managed Prefix List, terminating public TLS 1.2+ at CloudFront.
+6. **AWS Bedrock (`ap-southeast-2`)**: Powers isolated, non-binding advisory scrutiny note drafts (`apac.amazon.nova-lite-v1:0`) via least-privilege IAM task permissions, completely decoupled from deterministic APH statutory rulings.
 
-Do not provision production infrastructure until the team has selected the AWS compute and broker services, reviewed expected cost, and defined environment ownership.
+## Commands
+```bash
+cd infra/tofu
+tofu init
+trivy config --ignorefile .trivyignore --severity HIGH,CRITICAL --exit-code 1 .
+tofu apply
+```

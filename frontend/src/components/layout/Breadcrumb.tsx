@@ -1,5 +1,6 @@
-import { ChevronRight, Home, ShieldCheck } from 'lucide-react';
+import { ChevronRight, Home } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { usePortalData } from '../../context/PortalDataContext';
 
 const routeLabels: Record<string, string> = {
   institution: 'Institution Portal',
@@ -12,21 +13,20 @@ const routeLabels: Record<string, string> = {
   clearance: 'Clearance & Settlement Hub',
   executive: 'Executive Command Center',
   audit: 'Tamper-Evident Audit Ledger',
+  accessibility: 'Accessibility Statement',
 };
 
 export default function Breadcrumb() {
   const location = useLocation();
+  const { backendStatus } = usePortalData();
   const pathnames = location.pathname.split('/').filter((x) => x);
 
   return (
-    <div className="bg-white border-b border-slate-200/60 px-6 py-2.5 flex items-center justify-between text-xs text-slate-600 flex-shrink-0">
-      <div className="flex items-center gap-1.5 overflow-hidden">
-        <Link
-          to="/"
-          className="text-slate-400 hover:text-emerald-700 flex items-center gap-1 transition-colors"
-        >
-          <Home size={14} />
-          <span className="hidden sm:inline font-medium">Home</span>
+    <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6 py-2.5 text-xs text-slate-700">
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 overflow-hidden">
+        <Link to="/" className="flex items-center gap-1 font-medium text-slate-700 hover:text-emerald-900">
+          <Home size={14} aria-hidden="true" />
+          <span className="hidden sm:inline">Home</span>
         </Link>
 
         {pathnames.map((segment, index) => {
@@ -36,26 +36,26 @@ export default function Breadcrumb() {
 
           return (
             <div key={to} className="flex items-center gap-1.5 truncate">
-              <ChevronRight size={13} className="text-slate-300 flex-shrink-0" />
+              <ChevronRight size={13} className="shrink-0 text-slate-400" aria-hidden="true" />
               {isLast ? (
-                <span className="font-semibold text-slate-900 truncate">{label}</span>
+                <span className="truncate font-bold text-slate-900">{label}</span>
               ) : (
-                <Link
-                  to={to}
-                  className="text-slate-500 hover:text-emerald-700 font-medium truncate transition-colors"
-                >
+                <Link to={to} className="truncate font-medium text-slate-700 hover:text-emerald-900">
                   {label}
                 </Link>
               )}
             </div>
           );
         })}
-      </div>
+      </nav>
 
-      <div className="hidden md:flex items-center gap-2 text-[11px] font-mono text-slate-600 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full shadow-2xs">
-        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-        <span className="text-slate-400">ENVIRONMENT:</span>
-        <strong className="text-emerald-700 font-semibold">SANDBOX_AICTE_MOCK</strong>
+      <div className="hidden items-center gap-2 rounded-full border border-slate-300 bg-slate-50 px-3 py-0.5 font-mono text-xs text-slate-800 md:flex">
+        <span>BACKEND:</span>
+        <strong className="text-emerald-900">
+          {backendStatus.connected
+            ? `${backendStatus.envMode} (${backendStatus.databaseBackend})`
+            : 'OFFLINE_FIXTURES'}
+        </strong>
       </div>
     </div>
   );

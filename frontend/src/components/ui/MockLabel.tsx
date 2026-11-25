@@ -1,4 +1,5 @@
 import { Info } from 'lucide-react';
+import { usePortalData } from '../../context/PortalDataContext';
 
 interface MockLabelProps {
   text?: string;
@@ -6,19 +7,29 @@ interface MockLabelProps {
 }
 
 export default function MockLabel({
-  text = 'SIMULATED DATA — Demonstrative mock adapter response for Smart India Hackathon 2026',
+  text = 'Deterministic verification active. Core banking and ReBIT AA telemetry use SANDBOX_MOCK adapters unless connected to bank gateways.',
   className = '',
 }: MockLabelProps) {
+  const { backendStatus } = usePortalData();
+
   return (
     <div
-      className={`flex items-center gap-2.5 bg-sky-50/70 border border-sky-200/80 text-sky-800 text-xs px-3.5 py-2 rounded-xl font-medium shadow-2xs ${className}`}
+      className={`flex flex-wrap items-center gap-2.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-800 ${className}`}
     >
-      <div className="w-5 h-5 rounded-lg bg-sky-100 flex items-center justify-center flex-shrink-0 text-sky-700">
-        <Info size={13} />
+      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-900">
+        <Info size={14} aria-hidden="true" />
       </div>
-      <span className="leading-snug">{text}</span>
-      <span className="ml-auto text-[10px] font-mono font-bold bg-white/80 px-2 py-0.5 rounded-md border border-sky-200 text-sky-700 uppercase tracking-wider">
-        SANDBOX
+      <span className="leading-snug flex-1 min-w-[220px]">{text}</span>
+      <span
+        className={`rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold ${
+          backendStatus.connected
+            ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+            : 'border-amber-300 bg-amber-50 text-amber-900'
+        }`}
+      >
+        {backendStatus.connected
+          ? `LIVE AWS API • ${backendStatus.databaseBackend.toUpperCase()}`
+          : 'SANDBOX OFFLINE FIXTURES'}
       </span>
     </div>
   );

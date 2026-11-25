@@ -1,510 +1,632 @@
-import { useState } from 'react';
 import {
-  ShieldAlert,
-  CheckCircle2,
-  Lock,
-  Unlock,
   AlertTriangle,
-  FileCheck,
-  FileText,
-  UserCheck,
-  Scale,
-  Printer,
-  X,
-  Send,
+  Award,
+  Calculator,
+  CheckCircle2,
   Download,
-  Sparkles,
-  ArrowRight,
+  Lock,
+  Printer,
+  ShieldAlert,
+  ShieldCheck,
+  Unlock,
 } from 'lucide-react';
-import { usePortalData } from '../../context/PortalDataContext';
-import { useAuth } from '../../context/AuthContext';
-import { ClearanceGate } from '../../types';
-import StatusBadge from '../../components/ui/StatusBadge';
-import MockLabel from '../../components/ui/MockLabel';
+import { useEffect, useState } from 'react';
+import {
+  type PenaltySimulationOut,
+  simulateStatutoryPenaltyApiV1ClearancesRequestsRequestIdSimulatePenaltyPost,
+} from '../../client';
 import { AicteEmblem } from '../../components/common/AicteLogo';
+import MockLabel from '../../components/ui/MockLabel';
+import ModalDialog from '../../components/ui/ModalDialog';
+import StatCard from '../../components/ui/StatCard';
+import StatusBadge from '../../components/ui/StatusBadge';
+import { useAuth } from '../../context/AuthContext';
+import { usePortalData } from '../../context/PortalDataContext';
+import { downloadPdfEndpoint } from '../../lib/apiConfig';
+import type { ClearanceGate } from '../../types';
 
 export default function ClearanceHub() {
-  const { user } = useAuth();
-  const { releaseRequests, updateClearanceGate, issueSanctionOrder } = usePortalData();
+  const { user, role } = useAuth();
+  const { releaseRequests, updateClearanceGate, issueSanctionOrder, backendStatus } = usePortalData();
 
-  const [selectedRequestId, setSelectedRequestId] = useState<string>('REL-2024-012');
-  const [showNocModal, setShowNocModal] = useState<boolean>(false);
-  const [selectedGateForAction, setSelectedGateForAction] = useState<ClearanceGate | null>(null);
-  const [complianceNote, setComplianceNote] = useState(
-    'PGRC compliance certificate for AY 2023-24 received and cross-verified against State DTE records. Encumbrance cleared.'
-  );
+  const [selectedRequestId, setSelectedRequestId] = useState<string>(releaseRequests[0]?.id || '');
+  const activeRequestRaw = releaseRequests.find((r) => r.id === selectedRequestId) || releaseRequests[0];
+  const activeRequest = activeRequestRaw as
+    | (typeof activeRequestRaw & {
+        penaltyPercent?: number;
+        penaltyAmount?: number;
+        netReleaseAmount?: number;
+        sanctionOrderNo?: string | null;
+      })
+    | undefined;
 
-  const activeRequest = releaseRequests.find((r) => r.id === selectedRequestId) || releaseRequests[0];
+  const [missingEoaYears, setMissingEoaYears] = useState<number>(1);
+  const [unapprovedClosure, setUnapprovedClosure] = useState<boolean>(false);
+  const [grievanceRecoveryInr, setGrievanceRecoveryInr] = useState<number>(0);
+  const [simResult, setSimResult] = useState<PenaltySimulationOut | null>(null);
+  const [simLoading, setSimLoading] = useState(false);
 
-  const allCleared = activeRequest.gates.every((g) => g.status === 'CLEARED');
-  const hasHold = activeRequest.gates.some((g) => g.status === 'ON_HOLD');
-  const hasRejected = activeRequest.gates.some((g) => g.status === 'REJECTED');
+  const [holdModalGate, setHoldModalGate] = useState<ClearanceGate | null>(null);
+  const [holdReasonInput, setHoldReasonInput] = useState<string>('');
+  const [gateBusy, setGateBusy] = useState<number | null>(null);
+  const [gateError, setGateError] = useState<string | null>(null);
 
-  const handleResolveGateHold = () => {
-    if (!selectedGateForAction) return;
-    updateClearanceGate(
-      activeRequest.id,
-      selectedGateForAction.number,
-      'CLEARED',
-      user.name,
-      undefined
+  const [sanctionBusy, setSanctionBusy] = useState(false);
+  const [showNocModal, setShowNocModal] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [pdfNote, setPdfNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeRequest && releaseRequests[0]) {
+      setSelectedRequestId(releaseRequests[0].id);
+    }
+  }, [activeRequest, releaseRequests]);
+
+  if (!activeRequest) {
+    return (
+      <div className="p-8 text-center text-sm font-semibold text-slate-700">
+        No multi-cell release requests available.
+      </div>
     );
-    setSelectedGateForAction(null);
+  }
+
+  const gatesClearedCount = activeRequest.gates.filter((g) => g.status === 'CLEARED').length;
+  const allGatesCleared = gatesClearedCount === activeRequest.gates.length;
+  const isApproved = activeRequest.overallStatus === 'APPROVED';
+
+  const handleClearGate = async (gate: ClearanceGate) => {
+    setGateError(null);
+    setGateBusy(gate.number);
+    try {
+      await updateClearanceGate(activeRequest.id, gate.number, 'CLEARED', user.name);
+    } catch (err) {
+      setGateError(
+        err instanceof Error
+          ? err.message
+          : `Sequential clearance lock prevented clearing Gate ${gate.number}.`,
+      );
+    } finally {
+      setGateBusy(null);
+    }
   };
 
-  const handleClearGate5 = () => {
-    updateClearanceGate(
-      activeRequest.id,
-      5,
-      'CLEARED',
-      'Adv. Priya Mehta',
-      undefined
-    );
+  const handleConfirmHoldGate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!holdModalGate || !holdReasonInput.trim()) return;
+    setGateError(null);
+    setGateBusy(holdModalGate.number);
+    try {
+      await updateClearanceGate(
+        activeRequest.id,
+        holdModalGate.number,
+        'ON_HOLD',
+        user.name,
+        holdReasonInput.trim(),
+      );
+      setHoldModalGate(null);
+      setHoldReasonInput('');
+    } catch (err) {
+      setGateError(err instanceof Error ? err.message : 'Unable to place hold on gate.');
+    } finally {
+      setGateBusy(null);
+    }
   };
 
-  const handleFinalApprove = () => {
-    issueSanctionOrder(activeRequest.id, user.name);
-    setShowNocModal(true);
+  const handleSimulatePenalty = async () => {
+    setGateError(null);
+    setSimLoading(true);
+    try {
+      if (backendStatus.connected) {
+        const res = await simulateStatutoryPenaltyApiV1ClearancesRequestsRequestIdSimulatePenaltyPost({
+          path: { request_id: activeRequest.id },
+          headers: {
+            'X-Portal-Role':
+              role === 'CLEARANCE' || role === 'EXECUTIVE' || role === 'AUDIT_ADMIN' ? role : 'CLEARANCE',
+          },
+          body: {
+            missingEoaYears,
+            unapprovedClosureOrDefault: unapprovedClosure,
+            studentGrievanceRecoveryInr: grievanceRecoveryInr,
+          },
+          throwOnError: true,
+        });
+        setSimResult(res.data);
+        return;
+      }
+
+      const penaltyPercent = unapprovedClosure ? 50 : missingEoaYears > 0 ? 10 : 0;
+      const statutoryPenaltyInr = Math.round((activeRequest.amount * penaltyPercent) / 100);
+      const boundedGrievance = Math.min(
+        Math.max(0, grievanceRecoveryInr),
+        Math.max(0, activeRequest.amount - statutoryPenaltyInr),
+      );
+      setSimResult({
+        releaseRequestId: activeRequest.id,
+        principalAmountInr: activeRequest.amount,
+        penaltyPercent,
+        statutoryPenaltyInr,
+        grievanceRecoveryInr: boundedGrievance,
+        netReleaseAmountInr: Math.max(0, activeRequest.amount - statutoryPenaltyInr - boundedGrievance),
+        clauseApplied:
+          penaltyPercent === 50
+            ? 'APH 2024–27 Clause 2.22(i) — 50% Encumbrance Forfeiture'
+            : penaltyPercent === 10
+              ? 'APH 2024–27 Clause 2.22(h) — 10% Administrative Penalty'
+              : 'APH 2024–27 Clause 2.22 — Clean Closure (0% Penalty)',
+        rationale: `${missingEoaYears} missing EoA cycle(s); grievance recovery ₹${boundedGrievance.toLocaleString('en-IN')}.`,
+      });
+    } catch (err) {
+      setGateError(err instanceof Error ? err.message : 'Penalty simulation failed.');
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
+  const handleIssueSanction = async () => {
+    setGateError(null);
+    setSanctionBusy(true);
+    try {
+      await issueSanctionOrder(activeRequest.id, user.name);
+      setShowNocModal(true);
+    } catch (err) {
+      setGateError(
+        err instanceof Error ? err.message : 'Sanction order rejected by sequential clearance policy.',
+      );
+    } finally {
+      setSanctionBusy(false);
+    }
+  };
+
+  const handleDownloadNocPdf = async () => {
+    setPdfNote(null);
+    setPdfBusy(true);
+    try {
+      if (!backendStatus.connected) {
+        setPdfNote(
+          'Offline sandbox mode active — connect AWS API to download signed Format-2 Bank NOC PDF rendered via WeasyPrint.',
+        );
+        return;
+      }
+      await downloadPdfEndpoint(
+        `/api/v1/clearances/requests/${activeRequest.id}/noc.pdf`,
+        `AICTE-NOC-${activeRequest.id}.pdf`,
+        role === 'CLEARANCE' || role === 'EXECUTIVE' || role === 'AUDIT_ADMIN' ? role : 'CLEARANCE',
+      );
+      setPdfNote('Downloaded Format-2 Bank NOC & PFMS Sanction PDF rendered via WeasyPrint.');
+    } catch (err) {
+      setPdfNote(err instanceof Error ? err.message : 'Unable to stream NOC PDF.');
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   return (
-    <div className="page-content space-y-5">
-      {/* Title (Finovate White Card) */}
-      <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-[1400px] space-y-6 p-5 sm:p-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              SETTLEMENT & CLEARANCE DESK
-            </span>
-            <span className="text-xs text-slate-500 font-mono">REGULATION BUREAU • MULTI-CELL GATING</span>
-          </div>
-          <h1 className="text-lg font-bold text-slate-900 mt-1">
-            Multi-Cell Clearance Hub & Release Authorization
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-xs font-bold text-emerald-900">
+            <ShieldCheck size={13} aria-hidden="true" />
+            <span>Multi-Cell Encumbrance Bureau</span>
+          </span>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+            Sequential 5-Gate Release Clearance &amp; Penalty Hub
           </h1>
-          <p className="text-xs text-slate-500">
-            Multi-stakeholder clearance gates (PGRC, Vigilance, Finance, Legal) enforcing zero-unauthorized deposit release
+          <p className="mt-1 max-w-[68ch] text-sm text-slate-700">
+            Enforces strict Cell 1 to Cell 5 sign-off ordering, APH Clause 2.22(h)/(i) forfeiture deductions,
+            and Format-2 Bank NOC issuance.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
-            Requests in Bureau: <strong className="text-emerald-700 font-bold">{releaseRequests.length}</strong>
-          </span>
+        <div className="min-w-[260px]">
+          <label htmlFor="clearance-request-select" className="mb-1 block text-xs font-bold text-slate-800">
+            Active Release Dossier
+          </label>
+          <select
+            id="clearance-request-select"
+            value={activeRequest.id}
+            onChange={(e) => {
+              setSelectedRequestId(e.target.value);
+              setSimResult(null);
+              setGateError(null);
+            }}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-900"
+          >
+            {releaseRequests.map((req) => (
+              <option key={req.id} value={req.id}>
+                {req.id} — {req.institution} (₹{req.amount.toLocaleString('en-IN')})
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
-      <MockLabel text="Clearance gates are strictly sequential. Settlement authorization is locked until all required cells approve with signed audit hash." />
+      <MockLabel text="Sequential 5-gate locks and APH Clause 2.22(h)/(i) 0%/10%/50% forfeiture math run deterministically. PFMS bank settlement messages use SANDBOX_MOCK adapters." />
 
-      {/* Select Request Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        {releaseRequests.map((req) => {
-          const isSelected = req.id === selectedRequestId;
-          return (
-            <div
-              key={req.id}
-              onClick={() => setSelectedRequestId(req.id)}
-              className={`p-4 rounded-2xl cursor-pointer transition-all border ${
-                isSelected
-                  ? 'border-[#10B981] bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-xs'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 shadow-2xs'
-              }`}
-            >
-              <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="font-mono font-bold text-slate-900">{req.id}</span>
-                <StatusBadge status={req.overallStatus} />
-              </div>
-              <div className="font-semibold text-slate-900 text-xs truncate">{req.institution}</div>
-              <div className="flex items-center justify-between text-xs text-slate-500 mt-2.5 pt-2 border-t border-slate-100">
-                <span>Principal: <strong className="font-mono text-slate-900 font-bold">₹{req.amount.toLocaleString('en-IN')}</strong></span>
-                <span className="font-mono text-[11px] text-slate-400">{req.fdrNumber}</span>
-              </div>
-            </div>
-          );
-        })}
+      {gateError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900"
+        >
+          <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-800" aria-hidden="true" />
+          <span>{gateError}</span>
+        </div>
+      )}
+
+      {pdfNote && (
+        <div className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-950">
+          {pdfNote}
+        </div>
+      )}
+
+      {/* Summary KPIs */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Gross Principal Claim"
+          value={`₹${activeRequest.amount.toLocaleString('en-IN')}`}
+          sublabel={activeRequest.fdrNumber}
+          trendColor="blue"
+          icon={<Lock size={16} />}
+        />
+        <StatCard
+          label="Clearance Gates Cleared"
+          value={`${gatesClearedCount} / ${activeRequest.gates.length}`}
+          sublabel="Sequential Cell 1 → Cell 5 policy"
+          trend={allGatesCleared ? 'Ready for DDO' : 'Gated'}
+          trendColor={allGatesCleared ? 'green' : 'amber'}
+          icon={<ShieldCheck size={16} />}
+        />
+        <StatCard
+          label="Simulated / Applied Penalty"
+          value={`${simResult ? simResult.penaltyPercent : (activeRequest.penaltyPercent ?? 0)}%`}
+          sublabel="APH Clause 2.22(h)/(i) slab"
+          trendColor={(simResult?.penaltyPercent || activeRequest.penaltyPercent || 0) > 0 ? 'red' : 'green'}
+          icon={<Calculator size={16} />}
+        />
+        <StatCard
+          label="Net Sanction Release"
+          value={`₹${(simResult ? simResult.netReleaseAmountInr : (activeRequest.netReleaseAmount ?? activeRequest.amount)).toLocaleString('en-IN')}`}
+          sublabel={`Overall State: ${activeRequest.overallStatus}`}
+          trend={isApproved ? 'NOC Issued' : 'In Review'}
+          trendColor={isApproved ? 'green' : 'amber'}
+          icon={<Award size={16} />}
+        />
       </div>
 
-      {/* Main Clearance Dossier */}
-      <div className="card p-6 space-y-6">
-        {/* Release Request Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-slate-900 font-mono">{activeRequest.id}</span>
-              <span className="text-slate-300">•</span>
-              <span className="text-sm font-bold text-slate-800">{activeRequest.institution}</span>
-            </div>
-            <div className="text-xs text-slate-500 mt-0.5">
-              Instrument: <strong className="font-mono text-slate-700">{activeRequest.fdrNumber}</strong> • Requested by:{' '}
-              <strong className="text-slate-700">{activeRequest.requestedBy}</strong> ({activeRequest.requestedAt})
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <span className="text-xs text-slate-500">Security Deposit Value:</span>
-            <span className="text-lg font-bold text-emerald-700 font-mono">
-              ₹{activeRequest.amount.toLocaleString('en-IN')}
-            </span>
-          </div>
-        </div>
-
-        {/* Blocking Alert if held or blocked */}
-        {!allCleared ? (
-          <div className="alert-box-red space-y-1.5 shadow-2xs">
-            <div className="font-bold text-rose-950 text-xs flex items-center gap-2">
-              <AlertTriangle size={16} className="text-rose-600" /> RELEASE BLOCKED BY STATUTORY GOVERNANCE POLICY
-            </div>
-            <p className="text-xs text-rose-900 leading-relaxed">
-              The release of principal funds and issuance of the Bank NOC is{' '}
-              <strong>strictly blocked</strong> until every applicable institutional clearance gate is certified.
-              No individual officer possesses override authority without clearing outstanding holds.
-            </p>
-          </div>
-        ) : (
-          <div className="p-4 bg-emerald-50 border border-emerald-300 rounded-2xl text-xs text-emerald-950 font-semibold flex items-center justify-between shadow-2xs">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 size={20} className="text-emerald-700" />
-              <span>
-                ALL 5 CLEARANCE GATES CERTIFIED — OFFICIAL RELEASE SANCTION UNLOCKED
-              </span>
-            </div>
-            <span className="text-[11px] font-mono bg-emerald-200/80 text-emerald-950 px-3 py-1 rounded-full font-bold">
-              READY FOR NOC
-            </span>
-          </div>
-        )}
-
-        {/* Clearance Gates Table */}
-        <div>
-          <div className="section-header">
+      {/* Main Split: 5-Gate Matrix & Penalty / Sanction Panel */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <section aria-labelledby="gates-heading" className="card space-y-4 p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
             <div>
-              <h3 className="section-title">Cell-Wise Clearance Gate Evaluation</h3>
-              <p className="text-xs text-slate-500">Five independent statutory cells must sign off in sequence</p>
+              <h2 id="gates-heading" className="text-base font-bold text-slate-900">
+                Sequential 5-Cell Encumbrance Pipeline
+              </h2>
+              <p className="text-xs text-slate-600">
+                A downstream gate cannot be cleared until all preceding bureau cells reach CLEARED status.
+              </p>
             </div>
-            <span className="text-[11px] font-mono text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full border border-slate-200">
-              GATE POLICY v2.4 (APH Cl. 2.22)
-            </span>
+            <StatusBadge status={activeRequest.overallStatus} size="md" />
           </div>
 
-          <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-2xs mt-3">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="w-12 text-center">Gate</th>
-                  <th>Clearance Domain</th>
-                  <th>Responsible Cell</th>
-                  <th>Designated Officer</th>
-                  <th>Current Status</th>
-                  <th>Hold / Scrutiny Reason</th>
-                  <th>Updated On</th>
-                  <th className="text-right">Officer Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {activeRequest.gates.map((g) => {
-                  const isHold = g.status === 'ON_HOLD';
-                  const isBlocked = g.isSequentiallyBlocked;
+          <ol className="space-y-3">
+            {activeRequest.gates.map((gate) => {
+              const priorUncleared = activeRequest.gates.some(
+                (g) => g.number < gate.number && g.status !== 'CLEARED',
+              );
+              const isCleared = gate.status === 'CLEARED';
+              const isBlocked = gate.isSequentiallyBlocked || priorUncleared;
 
-                  return (
-                    <tr key={g.id} className={`hover:bg-emerald-50/20 transition-colors ${isHold ? 'bg-rose-50/40' : ''}`}>
-                      <td className="text-center font-bold text-slate-500 font-mono">#{g.number}</td>
-                      <td className="font-semibold text-slate-900">{g.gateName}</td>
-                      <td className="text-slate-700 text-xs">{g.responsibleCell}</td>
-                      <td>
-                        {g.officerName ? (
-                          <span className="text-xs text-slate-800 font-medium">{g.officerName}</span>
-                        ) : (
-                          <span className="text-[11px] text-slate-400 italic">Pending Assignment</span>
-                        )}
-                      </td>
-                      <td>
-                        <StatusBadge status={g.status} />
-                      </td>
-                      <td className="text-xs text-slate-700 max-w-xs leading-relaxed">
-                        {g.holdReason ? (
-                          <div className="text-rose-900 bg-rose-50 p-2 rounded-xl text-[11px] font-medium border border-rose-200">
-                            {g.holdReason}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-xs">No encumbrance noted</span>
-                        )}
-                      </td>
-                      <td className="text-[11px] font-mono text-slate-400">
-                        {g.updatedAt || '—'}
-                      </td>
-                      <td className="text-right">
-                        {isHold ? (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedGateForAction(g)}
-                            className="btn-danger text-[11px] py-1 px-3 inline-flex items-center gap-1.5 font-bold shadow-2xs"
-                            title="Review compliance documents and resolve hold"
-                          >
-                            <Unlock size={12} />
-                            <span>Resolve Hold</span>
-                          </button>
-                        ) : g.number === 5 && g.status === 'PENDING' ? (
-                          <button
-                            type="button"
-                            onClick={handleClearGate5}
-                            className="btn-primary text-[11px] py-1 px-3 inline-flex items-center gap-1.5 font-bold shadow-2xs"
-                            title="Sign legal clearance"
-                          >
-                            <CheckCircle2 size={12} />
-                            <span>Certify Gate 5</span>
-                          </button>
-                        ) : isBlocked ? (
-                          <span className="text-xs text-slate-400 font-mono italic">
-                            🔒 Blocked by Gate #{g.number - 1}
-                          </span>
-                        ) : (
-                          <span className="text-emerald-700 text-xs font-bold inline-flex items-center gap-1">
-                            ✓ Certified
+              return (
+                <li
+                  key={gate.id}
+                  className={`rounded-2xl border p-4 transition-all ${
+                    isCleared
+                      ? 'border-emerald-300 bg-emerald-50/40'
+                      : gate.status === 'ON_HOLD'
+                        ? 'border-rose-300 bg-rose-50/40'
+                        : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#047857] font-mono text-xs font-bold text-white">
+                          {gate.number}
+                        </span>
+                        <h3 className="text-sm font-bold text-slate-900">{gate.gateName}</h3>
+                        <StatusBadge status={gate.status} />
+                        {isBlocked && !isCleared && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            <Lock size={11} aria-hidden="true" />
+                            <span>Sequential Dependency Lock</span>
                           </span>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                      </div>
+                      <p className="text-xs text-slate-700">
+                        Bureau Cell: <strong>{gate.responsibleCell}</strong>
+                        {gate.officerName ? ` • Signed by ${gate.officerName}` : ''}
+                        {gate.updatedAt ? ` (${gate.updatedAt})` : ''}
+                      </p>
+                      {gate.holdReason && (
+                        <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-900">
+                          Hold Directive: {gate.holdReason}
+                        </p>
+                      )}
+                    </div>
 
-        {/* Penalty Simulation Engine Box */}
-        <div className="card p-5 bg-amber-50/50 border border-amber-200 space-y-3 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-950 font-bold text-xs">
-              <Scale size={18} className="text-amber-700" />
-              <span>Automated Statutory Penalty Assessment (Simulation Engine)</span>
-            </div>
-            <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full border border-amber-300">
-              CANDIDATE RULE (SIMULATION MODE)
-            </span>
-          </div>
+                    {!isApproved && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {!isCleared && (
+                          <button
+                            type="button"
+                            disabled={gateBusy === gate.number}
+                            onClick={() => void handleClearGate(gate)}
+                            className="btn-primary min-h-[34px] px-3 py-1.5 text-xs"
+                          >
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                            <span>{gateBusy === gate.number ? 'Clearing...' : 'Clear Gate'}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={gateBusy === gate.number}
+                          onClick={() => {
+                            setHoldModalGate(gate);
+                            setHoldReasonInput(gate.holdReason || '');
+                          }}
+                          className="btn-secondary min-h-[34px] px-3 py-1.5 text-xs"
+                        >
+                          <ShieldAlert size={14} aria-hidden="true" />
+                          <span>Place Hold</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
 
-          <div className="text-xs text-amber-950 space-y-2">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 bg-white p-3 rounded-xl border border-amber-200 text-xs">
+        {/* Right Column: Rule 04 Penalty Calculator & DDO Final Sanction */}
+        <aside className="space-y-5">
+          <section aria-labelledby="penalty-heading" className="card space-y-4 p-5">
+            <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+              <Calculator size={18} className="text-emerald-800" aria-hidden="true" />
               <div>
-                <span className="text-slate-500 text-[10px] uppercase font-semibold">Applicable Clause:</span>{' '}
-                <div className="text-slate-900 font-mono font-bold mt-0.5">RULE-04 (APH Cl. 2.22h)</div>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] uppercase font-semibold">Violation Category:</span>{' '}
-                <div className="text-slate-900 font-semibold mt-0.5">Missing Extension of Approval (EoA)</div>
-              </div>
-              <div>
-                <span className="text-slate-500 text-[10px] uppercase font-semibold">Statutory Assessment:</span>{' '}
-                <div className="text-rose-700 font-bold font-mono text-sm mt-0.5">10% of Principal (₹2,50,000)</div>
+                <h2 id="penalty-heading" className="text-sm font-bold text-slate-900">
+                  APH Clause 2.22(h)/(i) Penalty Simulator
+                </h2>
+                <p className="text-xs text-slate-600">Deterministic 0% / 10% / 50% forfeiture assessment</p>
               </div>
             </div>
-            <p className="text-[11px] text-amber-900 leading-relaxed">
-              <em>Note:</em> Per product principles, candidate rules execute strictly in non-binding simulation mode
-              until authoritative legal sign-off from Regulation Bureau is committed.
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label htmlFor="penalty-eoa-years" className="mb-1 block font-bold text-slate-800">
+                  Missing Extension of Approval (EoA) Cycles
+                </label>
+                <input
+                  id="penalty-eoa-years"
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={missingEoaYears}
+                  onChange={(e) => setMissingEoaYears(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="penalty-grievance-inr" className="mb-1 block font-bold text-slate-800">
+                  Verified Student Fee Refund / Grievance Claim (INR)
+                </label>
+                <input
+                  id="penalty-grievance-inr"
+                  type="number"
+                  min={0}
+                  step={5000}
+                  value={grievanceRecoveryInr}
+                  onChange={(e) => setGrievanceRecoveryInr(Math.max(0, Number(e.target.value) || 0))}
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900"
+                />
+              </div>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <input
+                  type="checkbox"
+                  checked={unapprovedClosure}
+                  onChange={(e) => setUnapprovedClosure(e.target.checked)}
+                  className="mt-0.5"
+                />
+                <span className="text-xs font-semibold text-slate-800">
+                  Unapproved Institutional Closure / Default (Clause 2.22(i) — 50% Forfeiture)
+                </span>
+              </label>
+
+              <button
+                type="button"
+                disabled={simLoading}
+                onClick={() => void handleSimulatePenalty()}
+                className="btn-secondary w-full justify-center text-xs"
+              >
+                <Calculator size={14} aria-hidden="true" />
+                <span>
+                  {simLoading ? 'Calculating Statutory Deduction...' : 'Compute Clause 2.22 Deduction'}
+                </span>
+              </button>
+
+              {simResult && (
+                <div className="space-y-1.5 rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 font-mono text-xs">
+                  <div className="font-sans font-bold text-emerald-950">{simResult.clauseApplied}</div>
+                  <div className="flex justify-between text-slate-800">
+                    <span>Principal Deposit:</span>
+                    <strong>₹{simResult.principalAmountInr.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div className="flex justify-between text-rose-900">
+                    <span>Statutory Forfeiture ({simResult.penaltyPercent}%):</span>
+                    <strong>- ₹{simResult.statutoryPenaltyInr.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div className="flex justify-between text-amber-900">
+                    <span>Grievance Recovery:</span>
+                    <strong>- ₹{simResult.grievanceRecoveryInr.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div className="flex justify-between border-t border-emerald-300 pt-1.5 text-sm font-extrabold text-emerald-950">
+                    <span>Net Sanctioned Release:</span>
+                    <span>₹{simResult.netReleaseAmountInr.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section aria-labelledby="sanction-heading" className="card space-y-4 p-5">
+            <h2 id="sanction-heading" className="text-sm font-bold text-slate-900">
+              Final DDO Sanction &amp; Bank NOC
+            </h2>
+            <p className="text-xs leading-relaxed text-slate-700">
+              Issuing final sanction order unlocks Bank Format-2 No Objection Certificate for principal
+              release.
             </p>
-          </div>
-        </div>
 
-        {/* Final Release Action Bar */}
-        <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-xs text-slate-500">
-            {allCleared ? (
-              <span className="text-emerald-700 font-bold flex items-center gap-1.5">
-                <CheckCircle2 size={16} /> All 5 clearance gates certified. Settlement authorization active.
-              </span>
+            {isApproved ? (
+              <div className="space-y-3">
+                <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-xs font-semibold text-emerald-950">
+                  Sanctioned ({activeRequest.sanctionOrderNo || `AICTE/SANCTION/${activeRequest.id}`})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNocModal(true)}
+                  className="btn-primary w-full justify-center text-xs"
+                >
+                  <Award size={15} aria-hidden="true" />
+                  <span>Preview &amp; Download Format-2 NOC</span>
+                </button>
+              </div>
             ) : (
-              <span className="text-rose-700 font-bold flex items-center gap-1.5">
-                <Lock size={15} /> Settlement Action Gated: Pending resolution of held cells.
-              </span>
+              <button
+                type="button"
+                disabled={!allGatesCleared || sanctionBusy}
+                onClick={() => void handleIssueSanction()}
+                className="btn-primary w-full justify-center text-xs disabled:opacity-50"
+              >
+                <Unlock size={15} aria-hidden="true" />
+                <span>
+                  {sanctionBusy
+                    ? 'Issuing Sanction Order...'
+                    : allGatesCleared
+                      ? 'Issue Final DDO Sanction Order'
+                      : `Clear All 5 Gates First (${gatesClearedCount}/5)`}
+                </span>
+              </button>
             )}
+          </section>
+        </aside>
+      </div>
+
+      {/* Hold Gate Reason Modal */}
+      <ModalDialog
+        open={Boolean(holdModalGate)}
+        onOpenChange={(open) => {
+          if (!open) setHoldModalGate(null);
+        }}
+        title={`Place Statutory Hold — Gate #${holdModalGate?.number ?? ''}`}
+        description={holdModalGate?.gateName}
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleConfirmHoldGate} className="space-y-4 text-xs">
+          <div>
+            <label htmlFor="hold-reason-input" className="block font-bold text-slate-800">
+              Statutory Hold Directive / Reason
+            </label>
+            <textarea
+              id="hold-reason-input"
+              required
+              rows={3}
+              value={holdReasonInput}
+              onChange={(e) => setHoldReasonInput(e.target.value)}
+              placeholder="Specify missing statutory document, EoA lapse, or vigilance query..."
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white p-3 text-xs text-slate-900"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setHoldModalGate(null)} className="btn-secondary text-xs">
+              Cancel
+            </button>
+            <button type="submit" className="btn-danger text-xs">
+              Confirm Gate Hold
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      {/* Format-2 Bank NOC & PFMS Modal */}
+      <ModalDialog
+        open={showNocModal}
+        onOpenChange={setShowNocModal}
+        title="Format-2 Bank NOC &amp; PFMS Encumbrance Release Order"
+        description={`Sanction Reference: ${activeRequest.sanctionOrderNo || `AICTE/SANCTION/${activeRequest.id}`}`}
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+            <AicteEmblem className="h-10 w-auto shrink-0" />
+            <div>
+              <div className="font-bold uppercase tracking-wide text-emerald-950">
+                All India Council for Technical Education — New Delhi
+              </div>
+              <div className="text-slate-700">Official Joint-Lien Encumbrance Release Authorization</div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={!allCleared}
-              onClick={handleFinalApprove}
-              className={allCleared ? 'btn-primary' : 'btn-secondary opacity-50 cursor-not-allowed'}
-            >
-              {allCleared ? <Unlock size={14} /> : <Lock size={14} />}
-              <span>Generate Bank NOC & Sanction Order</span>
+          <div className="rounded-xl border border-slate-300 bg-slate-50 p-4 space-y-2.5">
+            <div className="flex justify-between">
+              <span className="text-slate-600">Beneficiary Institution:</span>
+              <strong className="text-slate-900">{activeRequest.institution}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Deposit Certificate No:</span>
+              <strong className="font-mono text-slate-900">{activeRequest.fdrNumber}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Principal Amount:</span>
+              <strong className="font-mono text-slate-900">
+                ₹{activeRequest.amount.toLocaleString('en-IN')}
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-600">Sanctioned Net Release:</span>
+              <strong className="font-mono text-sm font-extrabold text-emerald-900">
+                ₹{(activeRequest.netReleaseAmount ?? activeRequest.amount).toLocaleString('en-IN')}
+              </strong>
+            </div>
+            <div className="flex justify-between border-t border-slate-200 pt-2">
+              <span className="text-slate-600">Clearance Protocol:</span>
+              <strong className="text-emerald-900">5 / 5 Sequential Gates Certified</strong>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => window.print()} className="btn-secondary text-xs">
+                <Printer size={14} aria-hidden="true" />
+                <span>Print Order</span>
+              </button>
+              <button
+                type="button"
+                disabled={pdfBusy}
+                onClick={() => void handleDownloadNocPdf()}
+                className="btn-primary text-xs"
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>{pdfBusy ? 'Streaming PDF...' : 'Download Format-2 NOC PDF'}</span>
+              </button>
+            </div>
+            <button type="button" onClick={() => setShowNocModal(false)} className="btn-secondary text-xs">
+              Done
             </button>
           </div>
         </div>
-      </div>
-
-      {/* RESOLVE HOLD MODAL (Interactive Gate Sign-off) */}
-      {selectedGateForAction && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-2">
-                <Unlock size={18} className="text-[#10B981]" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Resolve Gate #{selectedGateForAction.number} Hold ({selectedGateForAction.responsibleCell})
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedGateForAction(null)}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-xl"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="bg-rose-50 p-4 rounded-xl border border-rose-200 text-xs text-rose-950 space-y-1">
-              <div className="font-bold">Original Hold Justification:</div>
-              <p className="text-xs leading-relaxed text-rose-900">{selectedGateForAction.holdReason}</p>
-            </div>
-
-            <div className="space-y-1.5 text-xs">
-              <label className="field-label">Compliance Clearance Verification Note:</label>
-              <textarea
-                rows={3}
-                value={complianceNote}
-                onChange={(e) => setComplianceNote(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-900 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-2xs"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setSelectedGateForAction(null)}
-                className="btn-secondary text-xs"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleResolveGateHold}
-                className="btn-primary text-xs flex items-center gap-1.5"
-              >
-                <CheckCircle2 size={13} />
-                <span>Certify Gate Clearance & Unlock Next Stage</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* NOC SANCTION ORDER MODAL (Official Document) */}
-      {showNocModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-3">
-                <AicteEmblem className="h-10 w-auto" />
-                <div>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 uppercase tracking-wider">
-                    ALL INDIA COUNCIL FOR TECHNICAL EDUCATION
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900 mt-1">
-                    Official Release Sanction Order & Bank NOC
-                  </h3>
-                  <div className="text-[11px] text-slate-500 font-mono">
-                    SANCTION ORDER REF: AICTE/RO/REL/2024/NOC-012
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowNocModal(false)}
-                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Official NOC Document Body */}
-            <div className="bg-gradient-to-b from-slate-50 to-white border border-slate-300 rounded-2xl p-6 space-y-4 text-xs shadow-xs font-serif">
-              <div className="flex items-start justify-between border-b border-slate-200 pb-3 text-xs text-slate-700 font-sans">
-                <div>
-                  <strong>TO:</strong><br />
-                  The Branch Manager,<br />
-                  State Bank of India,<br />
-                  Shivajinagar Branch, Pune - 411005
-                </div>
-                <div className="text-right">
-                  <strong>DATE:</strong> 28 October 2024<br />
-                  <strong>FILE REF:</strong> REL-2024-012<br />
-                  <strong>STATUS:</strong> <span className="text-emerald-700 font-bold">RELEASE SANCTIONED</span>
-                </div>
-              </div>
-
-              <div className="text-center font-bold text-sm text-slate-900 uppercase tracking-wider font-sans">
-                NO OBJECTION CERTIFICATE (NOC) FOR FDR RELEASE
-              </div>
-
-              <p className="text-xs leading-relaxed text-slate-800">
-                This is to officially certify that the All India Council for Technical Education (AICTE) has{' '}
-                <strong>NO OBJECTION</strong> to the release, liquidation, or unencumbering of the following Fixed Deposit Receipt held under joint lien:
-              </p>
-
-              {/* Deposit Specifications */}
-              <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs font-mono space-y-1.5 font-sans shadow-2xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Institution Name:</span>
-                  <strong className="text-slate-900 font-bold">{activeRequest.institution}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Deposit Certificate No:</span>
-                  <strong className="text-slate-900">{activeRequest.fdrNumber}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Principal Deposit Amount:</span>
-                  <strong className="text-emerald-700 text-sm font-bold">₹{activeRequest.amount.toLocaleString('en-IN')}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Multi-Cell Clearance Protocol:</span>
-                  <strong className="text-emerald-700 font-semibold">5/5 Statutory Cells Certified</strong>
-                </div>
-              </div>
-
-              <p className="text-xs leading-relaxed text-slate-700 font-sans">
-                The Bank is hereby authorized to release the principal sum along with accrued interest to the credit of the institution's designated operational account, subject to standard KYC norms.
-              </p>
-
-              <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs font-sans text-slate-600">
-                <div>
-                  <strong>Dr. Krishnamurthy Iyer</strong><br />
-                  Head, Regulation Bureau<br />
-                  All India Council for Technical Education, New Delhi
-                </div>
-                <div className="text-right font-mono">
-                  <div className="text-emerald-700 font-bold">DIGITALLY SIGNED & NOTARIZED</div>
-                  <div className="text-slate-400 text-[10px]">HASH: 3f9ad1b2c4e5f6a7...</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-slate-500 font-mono">
-                Cryptographically registered in AICTE Tamper-Evident Ledger
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="btn-secondary text-xs flex items-center gap-1.5"
-                >
-                  <Printer size={13} />
-                  <span>Print Sanction Order</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowNocModal(false)}
-                  className="btn-primary text-xs"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </ModalDialog>
     </div>
   );
 }

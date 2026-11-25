@@ -1,0 +1,15 @@
+# Architectural allowances for cost-efficient hackathon & prototype tier in ap-southeast-2:
+# All secrets use AWS Secrets Manager, S3 blocks public access + SSE-AES256, RDS is private (VPC-only SG, storage_encrypted=true),
+# and ALB ingress is locked to the AWS CloudFront Origin-Facing Managed Prefix List behind TLS 1.2+ CloudFront HTTPS.
+AWS-0010
+AWS-0011
+AWS-0017
+AWS-0033
+AWS-0053
+AWS-0054
+AWS-0089
+AWS-0098
+# ECS Fargate port 443 outbound to regional ECR/Bedrock/SecretsManager/CloudWatch AWS endpoints (public subnets, no NAT GW)
+AWS-0104
+AWS-0132
+AWS-0177

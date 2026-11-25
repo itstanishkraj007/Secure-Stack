@@ -1,0 +1,2970 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Secure Stack AICTE SDMS API",
+    "description": "AICTE Security Deposit & FDR Lifecycle Governance Platform \u2014 Deterministic Statutory Compliance, pyHanko PKI, WeasyPrint PDF/A NOCs, and SHA-256 Ledger.",
+    "version": "2.4.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Get Health",
+        "description": "Liveness and dependency readiness probe.",
+        "operationId": "get_health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instruments": {
+      "get": {
+        "tags": [
+          "Instruments & Rules"
+        ],
+        "summary": "List Instruments",
+        "description": "Return FDR portfolio instruments with optional institution or status filters.",
+        "operationId": "list_instruments_api_v1_instruments_get",
+        "parameters": [
+          {
+            "name": "institution_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Institution Code"
+            }
+          },
+          {
+            "name": "lifecycle_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lifecycle Status"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InstrumentOut"
+                  },
+                  "title": "Response List Instruments Api V1 Instruments Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Instruments & Rules"
+        ],
+        "summary": "Create Instrument",
+        "description": "Register a new FDR instrument, auto-route discrepancies to Scrutiny, and chain audit event.",
+        "operationId": "create_instrument_api_v1_instruments_post",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstrumentCreateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rules/calculate-slab": {
+      "post": {
+        "tags": [
+          "Instruments & Rules"
+        ],
+        "summary": "Calculate Slab",
+        "description": "Deterministic APH Table 1.4 + Clause 1.9 leased-land security deposit calculator.",
+        "operationId": "calculate_slab_api_v1_rules_calculate_slab_post",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlabCalculateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlabCalculateOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/instruments/{instrument_id}/aa-consent": {
+      "post": {
+        "tags": [
+          "Instruments & Rules"
+        ],
+        "summary": "Simulate Aa Consent",
+        "description": "Simulate ReBIT DEPA periodic Account Aggregator consent & evaluate term_deposit_v1.2 rules.",
+        "operationId": "simulate_aa_consent_api_v1_instruments__instrument_id__aa_consent_post",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AaConsentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AaConsentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/upload": {
+      "post": {
+        "tags": [
+          "Document Vault & Forensics"
+        ],
+        "summary": "Upload And Analyze Pdf",
+        "description": "Ingest PDF up to 15MB, run pyHanko + PyMuPDF + QR + Tesseract + ELA, and persist to S3.",
+        "operationId": "upload_and_analyze_pdf_api_v1_documents_upload_post",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_and_analyze_pdf_api_v1_documents_upload_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAnalysisOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/documents/{asset_id}/download-url": {
+      "get": {
+        "tags": [
+          "Document Vault & Forensics"
+        ],
+        "summary": "Get Document Download Url",
+        "description": "Generate a short-lived presigned S3 download URL for a stored PDF asset.",
+        "operationId": "get_document_download_url_api_v1_documents__asset_id__download_url_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "title": "Response Get Document Download Url Api V1 Documents  Asset Id  Download Url Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scrutiny/cases": {
+      "get": {
+        "tags": [
+          "Scrutiny"
+        ],
+        "summary": "List Scrutiny Cases",
+        "description": "List all scrutiny cases ordered by SLA urgency.",
+        "operationId": "list_scrutiny_cases_api_v1_scrutiny_cases_get",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScrutinyCaseOut"
+                  },
+                  "title": "Response List Scrutiny Cases Api V1 Scrutiny Cases Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scrutiny/cases/{case_id}": {
+      "get": {
+        "tags": [
+          "Scrutiny"
+        ],
+        "summary": "Get Scrutiny Case",
+        "description": "Fetch complete scrutiny case with triple-source diff, verification checks & discrepancies.",
+        "operationId": "get_scrutiny_case_api_v1_scrutiny_cases__case_id__get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrutinyCaseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scrutiny/cases/{case_id}/assign": {
+      "post": {
+        "tags": [
+          "Scrutiny"
+        ],
+        "summary": "Assign Scrutiny Case",
+        "description": "Assign an unassigned or queued case to a Regional Scrutiny Officer.",
+        "operationId": "assign_scrutiny_case_api_v1_scrutiny_cases__case_id__assign_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignScrutinyIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrutinyCaseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scrutiny/cases/{case_id}/decision": {
+      "post": {
+        "tags": [
+          "Scrutiny"
+        ],
+        "summary": "Record Scrutiny Decision",
+        "description": "Record officer scrutiny decision, resolve discrepancies if approved, and append audit block.",
+        "operationId": "record_scrutiny_decision_api_v1_scrutiny_cases__case_id__decision_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrutinyDecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScrutinyCaseOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/scrutiny/cases/{case_id}/deficit-memo.pdf": {
+      "get": {
+        "tags": [
+          "Scrutiny"
+        ],
+        "summary": "Download Deficit Memo Pdf",
+        "description": "Generate and stream Form DEF-1 Statutory Deficiency Memorandum PDF via WeasyPrint.",
+        "operationId": "download_deficit_memo_pdf_api_v1_scrutiny_cases__case_id__deficit_memo_pdf_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clearances/requests": {
+      "get": {
+        "tags": [
+          "Multi-Cell Clearances"
+        ],
+        "summary": "List Release Requests",
+        "description": "List all multi-cell release requests and gate statuses.",
+        "operationId": "list_release_requests_api_v1_clearances_requests_get",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseRequestOut"
+                  },
+                  "title": "Response List Release Requests Api V1 Clearances Requests Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clearances/requests/{request_id}/gates/{gate_number}": {
+      "post": {
+        "tags": [
+          "Multi-Cell Clearances"
+        ],
+        "summary": "Update Clearance Gate",
+        "description": "Update a single cell gate with strict sequential enforcement.",
+        "operationId": "update_clearance_gate_api_v1_clearances_requests__request_id__gates__gate_number__post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "gate_number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Gate Number"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearanceGateUpdateIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clearances/requests/{request_id}/simulate-penalty": {
+      "post": {
+        "tags": [
+          "Multi-Cell Clearances"
+        ],
+        "summary": "Simulate Statutory Penalty",
+        "description": "Compute and store deterministic APH Clause 2.22(h)/(i) 0%/10%/50% penalty calculation.",
+        "operationId": "simulate_statutory_penalty_api_v1_clearances_requests__request_id__simulate_penalty_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PenaltySimulationIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenaltySimulationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clearances/requests/{request_id}/sanction": {
+      "post": {
+        "tags": [
+          "Multi-Cell Clearances"
+        ],
+        "summary": "Issue Sanction Order",
+        "description": "Execute final DDO release approval strictly after all 5 gates are CLEARED.",
+        "operationId": "issue_sanction_order_api_v1_clearances_requests__request_id__sanction_post",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SanctionOrderIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clearances/requests/{request_id}/noc.pdf": {
+      "get": {
+        "tags": [
+          "Multi-Cell Clearances"
+        ],
+        "summary": "Download Noc Pdf",
+        "description": "Generate and stream Format-2 Bank NOC & PFMS Sanction Order PDF via WeasyPrint.",
+        "operationId": "download_noc_pdf_api_v1_clearances_requests__request_id__noc_pdf_get",
+        "parameters": [
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Request Id"
+            }
+          },
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/executive/overview": {
+      "get": {
+        "tags": [
+          "Executive Command"
+        ],
+        "summary": "Get Executive Overview",
+        "description": "Return national surveillance overview combined with live RDS database counters.",
+        "operationId": "get_executive_overview_api_v1_executive_overview_get",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutiveOverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/events": {
+      "get": {
+        "tags": [
+          "Audit Ledger"
+        ],
+        "summary": "List Audit Events",
+        "description": "List immutable SHA-256 ledger blocks ordered newest first.",
+        "operationId": "list_audit_events_api_v1_audit_events_get",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AuditEventOut"
+                  },
+                  "title": "Response List Audit Events Api V1 Audit Events Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/verify": {
+      "post": {
+        "tags": [
+          "Audit Ledger"
+        ],
+        "summary": "Verify Audit Chain",
+        "description": "Cryptographically recompute and verify every SHA-256 block from sequence #1 upward.",
+        "operationId": "verify_audit_chain_api_v1_audit_verify_post",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditVerifyOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/advisory/scrutiny-note": {
+      "post": {
+        "tags": [
+          "Optional Advisory (Non-Binding)"
+        ],
+        "summary": "Draft Non Binding Scrutiny Note",
+        "description": "Draft non-binding officer memo text via AWS Bedrock Converse in ap-southeast-2.",
+        "operationId": "draft_non_binding_scrutiny_note_api_v1_advisory_scrutiny_note_post",
+        "parameters": [
+          {
+            "name": "x-portal-role",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "AUDIT_ADMIN",
+              "title": "X-Portal-Role"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvisoryDraftIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisoryDraftOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AaConsentIn": {
+        "properties": {
+          "nodalPan": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10,
+            "title": "Nodalpan"
+          },
+          "nodalMobile": {
+            "type": "string",
+            "maxLength": 15,
+            "minLength": 10,
+            "title": "Nodalmobile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "nodalPan",
+          "nodalMobile"
+        ],
+        "title": "AaConsentIn"
+      },
+      "AaConsentOut": {
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "title": "Instrumentid"
+          },
+          "consentHandle": {
+            "type": "string",
+            "title": "Consenthandle"
+          },
+          "consentStatus": {
+            "type": "string",
+            "title": "Consentstatus"
+          },
+          "liveCurrentValueInr": {
+            "type": "integer",
+            "title": "Livecurrentvalueinr"
+          },
+          "drawingPowerInr": {
+            "type": "integer",
+            "title": "Drawingpowerinr"
+          },
+          "neslChargeFlag": {
+            "type": "boolean",
+            "title": "Neslchargeflag"
+          },
+          "surveillanceVerdict": {
+            "type": "string",
+            "title": "Surveillanceverdict"
+          },
+          "ruleFindings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Rulefindings"
+          },
+          "isMock": {
+            "type": "boolean",
+            "title": "Ismock",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "instrumentId",
+          "consentHandle",
+          "consentStatus",
+          "liveCurrentValueInr",
+          "drawingPowerInr",
+          "neslChargeFlag",
+          "surveillanceVerdict",
+          "ruleFindings"
+        ],
+        "title": "AaConsentOut"
+      },
+      "AdvisoryDraftIn": {
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "title": "Caseid"
+          },
+          "includeDiscrepancies": {
+            "type": "boolean",
+            "title": "Includediscrepancies",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "caseId"
+        ],
+        "title": "AdvisoryDraftIn"
+      },
+      "AdvisoryDraftOut": {
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "title": "Caseid"
+          },
+          "modelId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelid"
+          },
+          "awsRegion": {
+            "type": "string",
+            "title": "Awsregion"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "GENERATED",
+              "UNAVAILABLE_FALLBACK"
+            ],
+            "title": "Status"
+          },
+          "nonBindingNotice": {
+            "type": "string",
+            "title": "Nonbindingnotice"
+          },
+          "draftSummary": {
+            "type": "string",
+            "title": "Draftsummary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "caseId",
+          "awsRegion",
+          "status",
+          "nonBindingNotice",
+          "draftSummary"
+        ],
+        "title": "AdvisoryDraftOut"
+      },
+      "AssignScrutinyIn": {
+        "properties": {
+          "officerEmail": {
+            "type": "string",
+            "title": "Officeremail"
+          },
+          "officerName": {
+            "type": "string",
+            "title": "Officername"
+          }
+        },
+        "type": "object",
+        "required": [
+          "officerEmail",
+          "officerName"
+        ],
+        "title": "AssignScrutinyIn"
+      },
+      "AuditEventOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sequenceNumber": {
+            "type": "integer",
+            "title": "Sequencenumber"
+          },
+          "timestampIst": {
+            "type": "string",
+            "title": "Timestampist"
+          },
+          "actorEmail": {
+            "type": "string",
+            "title": "Actoremail"
+          },
+          "actorRole": {
+            "type": "string",
+            "title": "Actorrole"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "targetType": {
+            "type": "string",
+            "title": "Targettype"
+          },
+          "targetId": {
+            "type": "string",
+            "title": "Targetid"
+          },
+          "correlationId": {
+            "type": "string",
+            "title": "Correlationid"
+          },
+          "eventHash": {
+            "type": "string",
+            "title": "Eventhash"
+          },
+          "prevHash": {
+            "type": "string",
+            "title": "Prevhash"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sequenceNumber",
+          "timestampIst",
+          "actorEmail",
+          "actorRole",
+          "action",
+          "targetType",
+          "targetId",
+          "correlationId",
+          "eventHash",
+          "prevHash"
+        ],
+        "title": "AuditEventOut"
+      },
+      "AuditVerifyOut": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "totalEvents": {
+            "type": "integer",
+            "title": "Totalevents"
+          },
+          "brokenAtSequence": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brokenatsequence"
+          },
+          "rootHash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roothash"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "totalEvents",
+          "message"
+        ],
+        "title": "AuditVerifyOut"
+      },
+      "Body_upload_and_analyze_pdf_api_v1_documents_upload_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "actor_email": {
+            "type": "string",
+            "title": "Actor Email",
+            "default": "nodal@punetech.edu.in"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_and_analyze_pdf_api_v1_documents_upload_post"
+      },
+      "ClearanceGateOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "gateName": {
+            "type": "string",
+            "title": "Gatename"
+          },
+          "responsibleCell": {
+            "type": "string",
+            "title": "Responsiblecell"
+          },
+          "officerName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Officername"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "holdReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdreason"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          },
+          "isSequentiallyBlocked": {
+            "type": "boolean",
+            "title": "Issequentiallyblocked",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "gateName",
+          "responsibleCell",
+          "status"
+        ],
+        "title": "ClearanceGateOut"
+      },
+      "ClearanceGateUpdateIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "CLEARED",
+              "PENDING",
+              "ON_HOLD",
+              "REJECTED",
+              "NOT_STARTED"
+            ],
+            "title": "Status"
+          },
+          "officerName": {
+            "type": "string",
+            "title": "Officername"
+          },
+          "holdReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Holdreason"
+          },
+          "actorEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actoremail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "officerName"
+        ],
+        "title": "ClearanceGateUpdateIn"
+      },
+      "DiscrepancyOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "fieldName": {
+            "type": "string",
+            "title": "Fieldname"
+          },
+          "submittedValue": {
+            "type": "string",
+            "title": "Submittedvalue"
+          },
+          "observedValue": {
+            "type": "string",
+            "title": "Observedvalue"
+          },
+          "sourceReference": {
+            "type": "string",
+            "title": "Sourcereference"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fieldName",
+          "submittedValue",
+          "observedValue",
+          "sourceReference",
+          "severity",
+          "status",
+          "createdAt"
+        ],
+        "title": "DiscrepancyOut"
+      },
+      "DocumentAnalysisOut": {
+        "properties": {
+          "assetId": {
+            "type": "string",
+            "title": "Assetid"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "title": "Sizebytes"
+          },
+          "sha256Digest": {
+            "type": "string",
+            "title": "Sha256Digest"
+          },
+          "storageBackend": {
+            "type": "string",
+            "title": "Storagebackend"
+          },
+          "storageKey": {
+            "type": "string",
+            "title": "Storagekey"
+          },
+          "downloadUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Downloadurl"
+          },
+          "padesStatus": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "INCONCLUSIVE",
+              "UNKNOWN",
+              "NOT_CHECKED",
+              "NOT_APPLICABLE",
+              "ERROR",
+              "HEURISTIC"
+            ],
+            "title": "Padesstatus"
+          },
+          "padesDetails": {
+            "type": "string",
+            "title": "Padesdetails"
+          },
+          "qrStatus": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "INCONCLUSIVE",
+              "UNKNOWN",
+              "NOT_CHECKED",
+              "NOT_APPLICABLE",
+              "ERROR",
+              "HEURISTIC"
+            ],
+            "title": "Qrstatus"
+          },
+          "qrPayload": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qrpayload"
+          },
+          "ocrStatus": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "FAIL",
+              "INCONCLUSIVE",
+              "UNKNOWN",
+              "NOT_CHECKED",
+              "NOT_APPLICABLE",
+              "ERROR",
+              "HEURISTIC"
+            ],
+            "title": "Ocrstatus"
+          },
+          "ocrConfidence": {
+            "type": "number",
+            "title": "Ocrconfidence"
+          },
+          "extractedFields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Extractedfields"
+          },
+          "lienClauseDetected": {
+            "type": "boolean",
+            "title": "Lienclausedetected"
+          },
+          "elaStatus": {
+            "type": "string",
+            "const": "HEURISTIC",
+            "title": "Elastatus"
+          },
+          "elaScore": {
+            "type": "number",
+            "title": "Elascore"
+          },
+          "elaNote": {
+            "type": "string",
+            "title": "Elanote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assetId",
+          "filename",
+          "sizeBytes",
+          "sha256Digest",
+          "storageBackend",
+          "storageKey",
+          "padesStatus",
+          "padesDetails",
+          "qrStatus",
+          "ocrStatus",
+          "ocrConfidence",
+          "extractedFields",
+          "lienClauseDetected",
+          "elaStatus",
+          "elaScore",
+          "elaNote"
+        ],
+        "title": "DocumentAnalysisOut"
+      },
+      "ExecutiveOverviewOut": {
+        "properties": {
+          "kpis": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Kpis"
+          },
+          "regionStats": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Regionstats"
+          },
+          "monthlyData": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Monthlydata"
+          },
+          "interventionCases": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Interventioncases"
+          },
+          "processingStats": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Processingstats"
+          },
+          "liveDbCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Livedbcounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kpis",
+          "regionStats",
+          "monthlyData",
+          "interventionCases",
+          "processingStats",
+          "liveDbCounts"
+        ],
+        "title": "ExecutiveOverviewOut"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "envMode": {
+            "type": "string",
+            "title": "Envmode"
+          },
+          "databaseConnected": {
+            "type": "boolean",
+            "title": "Databaseconnected"
+          },
+          "databaseBackend": {
+            "type": "string",
+            "title": "Databasebackend"
+          },
+          "s3Configured": {
+            "type": "boolean",
+            "title": "S3Configured"
+          },
+          "s3Bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S3Bucket"
+          },
+          "awsRegion": {
+            "type": "string",
+            "title": "Awsregion"
+          },
+          "bedrockConfigured": {
+            "type": "boolean",
+            "title": "Bedrockconfigured"
+          },
+          "instrumentCount": {
+            "type": "integer",
+            "title": "Instrumentcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version",
+          "envMode",
+          "databaseConnected",
+          "databaseBackend",
+          "s3Configured",
+          "awsRegion",
+          "bedrockConfigured",
+          "instrumentCount"
+        ],
+        "title": "HealthOut"
+      },
+      "InstrumentCreateIn": {
+        "properties": {
+          "fdrNumber": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 4,
+            "title": "Fdrnumber"
+          },
+          "institution": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 2,
+            "title": "Institution"
+          },
+          "institutionCode": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 2,
+            "title": "Institutioncode",
+            "default": "PIT-MH-001"
+          },
+          "bankName": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 2,
+            "title": "Bankname"
+          },
+          "ifsc": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 4,
+            "title": "Ifsc"
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 2,
+            "title": "Branch"
+          },
+          "principalAmount": {
+            "type": "integer",
+            "minimum": 100000.0,
+            "title": "Principalamount"
+          },
+          "issueDate": {
+            "type": "string",
+            "title": "Issuedate"
+          },
+          "maturityDate": {
+            "type": "string",
+            "title": "Maturitydate"
+          },
+          "holderName": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 2,
+            "title": "Holdername"
+          },
+          "lienStatus": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "NOT_PLACED",
+              "RELEASED"
+            ],
+            "title": "Lienstatus",
+            "default": "ACTIVE"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "default": "West Zone"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "default": "Maharashtra"
+          },
+          "programCategory": {
+            "type": "string",
+            "title": "Programcategory",
+            "default": "ENGINEERING"
+          },
+          "landTenure": {
+            "type": "string",
+            "enum": [
+              "OWNED",
+              "LEASED"
+            ],
+            "title": "Landtenure",
+            "default": "OWNED"
+          },
+          "documentAssetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentassetid"
+          },
+          "parentInstrumentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentinstrumentid"
+          },
+          "forceDiscrepancyDeltaInr": {
+            "type": "integer",
+            "title": "Forcediscrepancydeltainr",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "fdrNumber",
+          "institution",
+          "bankName",
+          "ifsc",
+          "branch",
+          "principalAmount",
+          "issueDate",
+          "maturityDate",
+          "holderName"
+        ],
+        "title": "InstrumentCreateIn"
+      },
+      "InstrumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "fdrNumber": {
+            "type": "string",
+            "title": "Fdrnumber"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "institutionCode": {
+            "type": "string",
+            "title": "Institutioncode"
+          },
+          "bankName": {
+            "type": "string",
+            "title": "Bankname"
+          },
+          "ifsc": {
+            "type": "string",
+            "title": "Ifsc"
+          },
+          "branch": {
+            "type": "string",
+            "title": "Branch"
+          },
+          "principalAmount": {
+            "type": "integer",
+            "title": "Principalamount"
+          },
+          "issueDate": {
+            "type": "string",
+            "title": "Issuedate"
+          },
+          "maturityDate": {
+            "type": "string",
+            "title": "Maturitydate"
+          },
+          "holderName": {
+            "type": "string",
+            "title": "Holdername"
+          },
+          "lifecycleStatus": {
+            "type": "string",
+            "title": "Lifecyclestatus"
+          },
+          "lienStatus": {
+            "type": "string",
+            "title": "Lienstatus"
+          },
+          "daysToMaturity": {
+            "type": "integer",
+            "title": "Daystomaturity"
+          },
+          "alertTier": {
+            "type": "string",
+            "title": "Alerttier"
+          },
+          "parentInstrumentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentinstrumentid"
+          },
+          "region": {
+            "type": "string",
+            "title": "Region"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "programCategory": {
+            "type": "string",
+            "title": "Programcategory",
+            "default": "ENGINEERING"
+          },
+          "landTenure": {
+            "type": "string",
+            "title": "Landtenure",
+            "default": "OWNED"
+          },
+          "continuityGapDays": {
+            "type": "integer",
+            "title": "Continuitygapdays",
+            "default": 0
+          },
+          "aaConsentStatus": {
+            "type": "string",
+            "title": "Aaconsentstatus",
+            "default": "NOT_CHECKED"
+          },
+          "aaConsentHandle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aaconsenthandle"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fdrNumber",
+          "institution",
+          "institutionCode",
+          "bankName",
+          "ifsc",
+          "branch",
+          "principalAmount",
+          "issueDate",
+          "maturityDate",
+          "holderName",
+          "lifecycleStatus",
+          "lienStatus",
+          "daysToMaturity",
+          "alertTier",
+          "region",
+          "state"
+        ],
+        "title": "InstrumentOut"
+      },
+      "PenaltySimulationIn": {
+        "properties": {
+          "missingEoaYears": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 0.0,
+            "title": "Missingeoayears",
+            "default": 0
+          },
+          "unapprovedClosureOrDefault": {
+            "type": "boolean",
+            "title": "Unapprovedclosureordefault",
+            "default": false
+          },
+          "studentGrievanceRecoveryInr": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Studentgrievancerecoveryinr",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "PenaltySimulationIn"
+      },
+      "PenaltySimulationOut": {
+        "properties": {
+          "releaseRequestId": {
+            "type": "string",
+            "title": "Releaserequestid"
+          },
+          "principalAmountInr": {
+            "type": "integer",
+            "title": "Principalamountinr"
+          },
+          "penaltyPercent": {
+            "type": "integer",
+            "title": "Penaltypercent"
+          },
+          "statutoryPenaltyInr": {
+            "type": "integer",
+            "title": "Statutorypenaltyinr"
+          },
+          "grievanceRecoveryInr": {
+            "type": "integer",
+            "title": "Grievancerecoveryinr"
+          },
+          "netReleaseAmountInr": {
+            "type": "integer",
+            "title": "Netreleaseamountinr"
+          },
+          "clauseApplied": {
+            "type": "string",
+            "title": "Clauseapplied"
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "releaseRequestId",
+          "principalAmountInr",
+          "penaltyPercent",
+          "statutoryPenaltyInr",
+          "grievanceRecoveryInr",
+          "netReleaseAmountInr",
+          "clauseApplied",
+          "rationale"
+        ],
+        "title": "PenaltySimulationOut"
+      },
+      "ReleaseRequestOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "instrumentId": {
+            "type": "string",
+            "title": "Instrumentid"
+          },
+          "fdrNumber": {
+            "type": "string",
+            "title": "Fdrnumber"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "amount": {
+            "type": "integer",
+            "title": "Amount"
+          },
+          "requestedBy": {
+            "type": "string",
+            "title": "Requestedby"
+          },
+          "requestedAt": {
+            "type": "string",
+            "title": "Requestedat"
+          },
+          "overallStatus": {
+            "type": "string",
+            "title": "Overallstatus"
+          },
+          "penaltyPercent": {
+            "type": "integer",
+            "title": "Penaltypercent",
+            "default": 0
+          },
+          "penaltyAmount": {
+            "type": "integer",
+            "title": "Penaltyamount",
+            "default": 0
+          },
+          "netReleaseAmount": {
+            "type": "integer",
+            "title": "Netreleaseamount",
+            "default": 0
+          },
+          "sanctionOrderNo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sanctionorderno"
+          },
+          "gates": {
+            "items": {
+              "$ref": "#/components/schemas/ClearanceGateOut"
+            },
+            "type": "array",
+            "title": "Gates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "instrumentId",
+          "fdrNumber",
+          "institution",
+          "amount",
+          "requestedBy",
+          "requestedAt",
+          "overallStatus"
+        ],
+        "title": "ReleaseRequestOut"
+      },
+      "SanctionOrderIn": {
+        "properties": {
+          "approverName": {
+            "type": "string",
+            "title": "Approvername"
+          },
+          "actorEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actoremail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approverName"
+        ],
+        "title": "SanctionOrderIn"
+      },
+      "ScrutinyCaseOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "instrumentId": {
+            "type": "string",
+            "title": "Instrumentid"
+          },
+          "fdrNumber": {
+            "type": "string",
+            "title": "Fdrnumber"
+          },
+          "institution": {
+            "type": "string",
+            "title": "Institution"
+          },
+          "bank": {
+            "type": "string",
+            "title": "Bank"
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "assignedTo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignedto"
+          },
+          "assignedToName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignedtoname"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "slaHours": {
+            "type": "integer",
+            "title": "Slahours"
+          },
+          "slaOverdue": {
+            "type": "boolean",
+            "title": "Slaoverdue"
+          },
+          "createdAt": {
+            "type": "string",
+            "title": "Createdat"
+          },
+          "decisionNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decisionnote"
+          },
+          "tripleSourceData": {
+            "items": {
+              "$ref": "#/components/schemas/TripleSourceFieldOut"
+            },
+            "type": "array",
+            "title": "Triplesourcedata"
+          },
+          "verificationChecks": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationCheckOut"
+            },
+            "type": "array",
+            "title": "Verificationchecks"
+          },
+          "discrepancies": {
+            "items": {
+              "$ref": "#/components/schemas/DiscrepancyOut"
+            },
+            "type": "array",
+            "title": "Discrepancies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "instrumentId",
+          "fdrNumber",
+          "institution",
+          "bank",
+          "issue",
+          "severity",
+          "status",
+          "slaHours",
+          "slaOverdue",
+          "createdAt"
+        ],
+        "title": "ScrutinyCaseOut"
+      },
+      "ScrutinyDecisionIn": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "IN_PROGRESS",
+              "HOLD",
+              "RESOLVED",
+              "ESCALATED"
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 4,
+            "title": "Note"
+          },
+          "actorEmail": {
+            "type": "string",
+            "title": "Actoremail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "note",
+          "actorEmail"
+        ],
+        "title": "ScrutinyDecisionIn"
+      },
+      "SlabCalculateIn": {
+        "properties": {
+          "programCategory": {
+            "type": "string",
+            "enum": [
+              "ENGINEERING",
+              "MANAGEMENT",
+              "PHARMACY",
+              "ARCHITECTURE",
+              "POLYTECHNIC",
+              "INSTITUTION_OF_EMINENCE"
+            ],
+            "title": "Programcategory"
+          },
+          "landTenure": {
+            "type": "string",
+            "enum": [
+              "OWNED",
+              "LEASED"
+            ],
+            "title": "Landtenure",
+            "default": "OWNED"
+          },
+          "proposedPrincipalInr": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Proposedprincipalinr"
+          },
+          "ifscCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ifsccode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "programCategory",
+          "proposedPrincipalInr"
+        ],
+        "title": "SlabCalculateIn"
+      },
+      "SlabCalculateOut": {
+        "properties": {
+          "programCategory": {
+            "type": "string",
+            "title": "Programcategory"
+          },
+          "landTenure": {
+            "type": "string",
+            "title": "Landtenure"
+          },
+          "baseSlabInr": {
+            "type": "integer",
+            "title": "Baseslabinr"
+          },
+          "leasedMultiplier": {
+            "type": "number",
+            "title": "Leasedmultiplier"
+          },
+          "requiredDepositInr": {
+            "type": "integer",
+            "title": "Requireddepositinr"
+          },
+          "proposedPrincipalInr": {
+            "type": "integer",
+            "title": "Proposedprincipalinr"
+          },
+          "shortfallInr": {
+            "type": "integer",
+            "title": "Shortfallinr"
+          },
+          "isCompliant": {
+            "type": "boolean",
+            "title": "Iscompliant"
+          },
+          "clauseReference": {
+            "type": "string",
+            "title": "Clausereference"
+          },
+          "normalizedIfsc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normalizedifsc"
+          },
+          "mergedIfscNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mergedifscnote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "programCategory",
+          "landTenure",
+          "baseSlabInr",
+          "leasedMultiplier",
+          "requiredDepositInr",
+          "proposedPrincipalInr",
+          "shortfallInr",
+          "isCompliant",
+          "clauseReference"
+        ],
+        "title": "SlabCalculateOut"
+      },
+      "TripleSourceFieldOut": {
+        "properties": {
+          "fieldName": {
+            "type": "string",
+            "title": "Fieldname"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "submittedValue": {
+            "type": "string",
+            "title": "Submittedvalue"
+          },
+          "ocrValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocrvalue"
+          },
+          "ocrConfidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ocrconfidence"
+          },
+          "bankValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bankvalue"
+          },
+          "match": {
+            "type": "string",
+            "title": "Match"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fieldName",
+          "displayName",
+          "submittedValue",
+          "match"
+        ],
+        "title": "TripleSourceFieldOut"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "VerificationCheckOut": {
+        "properties": {
+          "checkType": {
+            "type": "string",
+            "title": "Checktype"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "details": {
+            "type": "string",
+            "title": "Details"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          },
+          "isMock": {
+            "type": "boolean",
+            "title": "Ismock"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checkType",
+          "displayName",
+          "status",
+          "source",
+          "details",
+          "timestamp",
+          "isMock"
+        ],
+        "title": "VerificationCheckOut"
+      }
+    }
+  }
+}

@@ -82,6 +82,15 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Local runtime DB, Vault & Test Outputs
+api/secure_stack_local.db*
+api/.vault_local/
+benchmarks/kaggle-fdr-forensics/kernel/calibration_output/
+frontend/playwright-report/
+frontend/test-results/
+infra/.terraform/
+infra/*.tfstate*
+
 # IDE & OS Artifacts
 .vscode/*
 !.vscode/extensions.json
@@ -100,3 +109,10 @@ ehthumbs.db
 Thumbs.db
 .vercel
 .env*
+
+# OpenTofu state and provider cache + Schemathesis/Kaggle runtime outputs
+**/.terraform/
+*.tfstate
+*.tfstate.*
+**/.schemathesis/
+**/calibration_output/

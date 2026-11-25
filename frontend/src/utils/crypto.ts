@@ -18,7 +18,7 @@ export function generateDeterministicHash(seed: string): string {
   }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  
+
   const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
   const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
   const part3 = ((h1 ^ h2) >>> 0).toString(16).padStart(8, '0');
@@ -29,4 +29,10 @@ export function generateDeterministicHash(seed: string): string {
   const part8 = ((h2 ^ 0x5a5a5a5a) >>> 0).toString(16).padStart(8, '0');
 
   return (part1 + part2 + part3 + part4 + part5 + part6 + part7 + part8).toLowerCase().slice(0, 64);
+}
+
+// Deterministic sandbox ledger chain link helper mirroring server canonical payload format
+export function computeAuditHash(prevHash: string, payload: Record<string, unknown>): string {
+  const canonical = JSON.stringify({ prev_hash: prevHash, ...payload });
+  return generateDeterministicHash(canonical);
 }

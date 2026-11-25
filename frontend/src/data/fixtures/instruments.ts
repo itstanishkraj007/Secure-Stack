@@ -1,4 +1,4 @@
-import { Instrument } from '../../types';
+import type { Instrument } from '../../types';
 
 export const instruments: Instrument[] = [
   {

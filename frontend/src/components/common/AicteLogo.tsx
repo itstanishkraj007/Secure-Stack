@@ -14,9 +14,15 @@ export function NationalEmblem({ className = 'h-12 w-auto' }: { className?: stri
         {/* Central Crown / Lions */}
         <path d="M50 8C43 8 38 12 37 18C37 21 39 24 41 26C38 27 35 30 35 34C35 39 39 43 43 45C42 47 41 50 42 53C43 57 46 60 50 61C54 60 57 57 58 53C59 50 58 47 57 45C61 43 65 39 65 34C65 30 62 27 59 26C61 24 63 21 63 18C62 12 57 8 50 8Z" />
         {/* Left Lion Mane Profile */}
-        <path d="M26 22C21 22 17 26 16 31C16 35 18 38 21 40C19 42 18 45 19 49C20 54 24 57 28 58C30 54 32 50 35 47C33 44 32 40 32 36C32 30 29 25 26 22Z" opacity="0.9" />
+        <path
+          d="M26 22C21 22 17 26 16 31C16 35 18 38 21 40C19 42 18 45 19 49C20 54 24 57 28 58C30 54 32 50 35 47C33 44 32 40 32 36C32 30 29 25 26 22Z"
+          opacity="0.9"
+        />
         {/* Right Lion Mane Profile */}
-        <path d="M74 22C79 22 83 26 84 31C84 35 82 38 79 40C81 42 82 45 81 49C80 54 76 57 72 58C70 54 68 50 65 47C67 44 68 40 68 36C68 30 71 25 74 22Z" opacity="0.9" />
+        <path
+          d="M74 22C79 22 83 26 84 31C84 35 82 38 79 40C81 42 82 45 81 49C80 54 76 57 72 58C70 54 68 50 65 47C67 44 68 40 68 36C68 30 71 25 74 22Z"
+          opacity="0.9"
+        />
         {/* Abacus Base Platform */}
         <rect x="20" y="65" width="60" height="12" rx="2" />
         {/* Dharma Chakra (Wheel of Law) on Base */}
@@ -65,14 +71,7 @@ export function AicteEmblem({ className = 'h-13 w-auto' }: { className?: string 
       {/* Blue Cogwheel / Gear Teeth around border */}
       <g stroke="#003366" strokeWidth="2.5">
         {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
-          <line
-            key={deg}
-            x1="60"
-            y1="4"
-            x2="60"
-            y2="9"
-            transform={`rotate(${deg} 60 60)`}
-          />
+          <line key={deg} x1="60" y1="4" x2="60" y2="9" transform={`rotate(${deg} 60 60)`} />
         ))}
       </g>
 
@@ -142,15 +141,20 @@ export function AicteEmblem({ className = 'h-13 w-auto' }: { className?: string 
   );
 }
 
-export function DigitalIndiaBadge({ className = 'h-8 w-auto' }: { className?: string }) {
+export function DigitalIndiaBadge({ className = 'h-9 w-auto' }: { className?: string }) {
   return (
-    <div className={`flex items-center gap-1.5 px-2 py-1 bg-white border border-gray-200 rounded shadow-xs ${className}`}>
-      <div className="flex flex-col text-left leading-none font-bold">
-        <span className="text-[10px] text-[#003366] tracking-tight">Digital</span>
-        <span className="text-[12px] text-[#FF8A00] tracking-wider -mt-0.5">India</span>
+    <div
+      className={`flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-2.5 py-1 ${className}`}
+    >
+      <div className="flex flex-col text-left leading-tight font-bold">
+        <span className="text-xs text-[#003366]">Digital</span>
+        <span className="text-xs text-[#B45309] -mt-0.5">India</span>
       </div>
-      <div className="w-1.5 h-6 bg-gradient-to-b from-[#FF9933] via-white to-[#138808] rounded-full mx-0.5" />
-      <span className="text-[8px] text-gray-500 font-medium leading-tight">Power To<br />Empower</span>
+      <div
+        className="mx-0.5 h-6 w-1.5 rounded-full bg-gradient-to-b from-[#FF9933] via-white to-[#138808]"
+        aria-hidden="true"
+      />
+      <span className="text-xs font-medium leading-tight text-slate-700">Power To Empower</span>
     </div>
   );
 }

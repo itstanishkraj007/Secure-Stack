@@ -1,6 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { UserPersona, UserRole } from '../types';
+import type React from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { userPersonas } from '../data/fixtures/institutions';
+import { setApiPortalRole } from '../lib/apiConfig';
+import type { UserPersona, UserRole } from '../types';
 
 export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
   INSTITUTION: '/institution/dashboard',
@@ -10,36 +12,31 @@ export const ROLE_HOME_ROUTES: Record<UserRole, string> = {
   AUDIT_ADMIN: '/audit',
 };
 
-export const ROLE_METADATA: Record<UserRole, { title: string; subtitle: string; icon: string; badgeColor: string }> = {
+export const ROLE_METADATA: Record<UserRole, { title: string; subtitle: string; badgeColor: string }> = {
   INSTITUTION: {
     title: 'Institution Nodal Desk',
     subtitle: 'Deposit Submissions, Portfolio Surveillance & Renewal Desk',
-    icon: '🏛️',
-    badgeColor: 'bg-blue-100 text-blue-900 border-blue-300',
+    badgeColor: 'bg-sky-50 text-sky-900 border-sky-200',
   },
   SCRUTINY: {
     title: 'Regional Scrutiny Desk',
     subtitle: 'Automated Discrepancy Scrutiny & Statutory Deficit Memos',
-    icon: '🔍',
-    badgeColor: 'bg-amber-100 text-amber-900 border-amber-300',
+    badgeColor: 'bg-amber-50 text-amber-900 border-amber-300',
   },
   CLEARANCE: {
     title: 'Multi-Cell Clearance Bureau',
     subtitle: 'Sequential 5-Gate Settlement, Rule 04 Penalty Assessment & NOC Desk',
-    icon: '📋',
-    badgeColor: 'bg-purple-100 text-purple-900 border-purple-300',
+    badgeColor: 'bg-indigo-50 text-indigo-900 border-indigo-200',
   },
   EXECUTIVE: {
     title: 'Executive Command Center',
     subtitle: 'Pan-India ₹3,200+ Cr Surveillance, Regional Exposure & Interventions',
-    icon: '📊',
-    badgeColor: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    badgeColor: 'bg-emerald-50 text-emerald-900 border-emerald-200',
   },
   AUDIT_ADMIN: {
     title: 'Tamper-Evident Audit Desk',
     subtitle: 'SHA-256 Hash Chain Verification & Digital Audit Trail Certification',
-    icon: '🔐',
-    badgeColor: 'bg-red-100 text-red-900 border-red-300',
+    badgeColor: 'bg-rose-50 text-rose-900 border-rose-200',
   },
 };
 
@@ -65,13 +62,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(true);
 
+  useEffect(() => {
+    setApiPortalRole(role);
+  }, [role]);
+
   const loginAs = (selectedRole: UserRole) => {
     setRole(selectedRole);
+    setApiPortalRole(selectedRole);
     setIsAuthenticated(true);
     try {
       localStorage.setItem('secure_stack_active_role', selectedRole);
-    } catch (e) {
-      console.warn('Failed to save role to localStorage', e);
+    } catch {
+      // ignore storage errors
     }
   };
 

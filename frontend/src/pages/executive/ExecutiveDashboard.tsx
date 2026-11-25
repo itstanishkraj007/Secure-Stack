@@ -1,453 +1,400 @@
+import { useQuery } from '@tanstack/react-query';
+import type { ColumnDef } from '@tanstack/react-table';
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Clock,
+  FileText,
+  IndianRupee,
+  Printer,
+  ShieldCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BarChart,
+  Area,
+  AreaChart,
   Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
 } from 'recharts';
-import {
-  ShieldCheck,
-  Clock,
-  AlertTriangle,
-  Lock,
-  CheckCircle2,
-  Download,
-  Building,
-  TrendingUp,
-  FileSpreadsheet,
-  Printer,
-  X,
-  FileText,
-  ExternalLink,
-  Sparkles,
-} from 'lucide-react';
-import {
-  kpis,
-  regionStats,
-  monthlyData,
-  interventionCases,
-  processingStats,
-} from '../../data/fixtures/executive';
-import StatCard from '../../components/ui/StatCard';
+import { getExecutiveOverviewApiV1ExecutiveOverviewGet } from '../../client';
+import DataTable from '../../components/ui/DataTable';
 import MockLabel from '../../components/ui/MockLabel';
+import ModalDialog from '../../components/ui/ModalDialog';
+import StatCard from '../../components/ui/StatCard';
 import StatusBadge from '../../components/ui/StatusBadge';
-import { AicteEmblem } from '../../components/common/AicteLogo';
+import { useAuth } from '../../context/AuthContext';
+import { usePortalData } from '../../context/PortalDataContext';
+import {
+  interventionCases as fallbackInterventions,
+  kpis as fallbackKpis,
+  monthlyData as fallbackMonthly,
+  processingStats as fallbackProcessing,
+  regionStats as fallbackRegions,
+} from '../../data/fixtures/executive';
+
+interface RegionStatRow {
+  state: string;
+  institutions: number;
+  activeFDRs: number;
+  totalValueCr: number;
+  expiring30d: number;
+  openIssues: number;
+}
+
+interface InterventionRow {
+  id: string;
+  institution: string;
+  amount: number;
+  reason: string;
+  urgency: string;
+}
 
 export default function ExecutiveDashboard() {
-  const [selectedState, setSelectedState] = useState<string | null>(null);
-  const [showExecutiveDossier, setShowExecutiveDossier] = useState<boolean>(false);
+  const { role } = useAuth();
+  const { backendStatus } = usePortalData();
+  const [showDossier, setShowDossier] = useState(false);
 
-  const displayedRegions = selectedState
-    ? regionStats.filter((r) => r.state === selectedState)
-    : regionStats;
+  const overviewQuery = useQuery({
+    queryKey: ['executive-overview'],
+    queryFn: async () => {
+      const res = await getExecutiveOverviewApiV1ExecutiveOverviewGet({
+        headers: {
+          'X-Portal-Role': role === 'EXECUTIVE' || role === 'AUDIT_ADMIN' ? role : 'EXECUTIVE',
+        },
+        throwOnError: true,
+      });
+      return res.data;
+    },
+    enabled: backendStatus.connected,
+  });
+
+  const kpis = (overviewQuery.data?.kpis as typeof fallbackKpis | undefined) ?? fallbackKpis;
+  const regionStats =
+    (overviewQuery.data?.regionStats as unknown as RegionStatRow[] | undefined) ?? fallbackRegions;
+  const monthlyData =
+    (overviewQuery.data?.monthlyData as unknown as typeof fallbackMonthly | undefined) ?? fallbackMonthly;
+  const interventionCases =
+    (overviewQuery.data?.interventionCases as unknown as InterventionRow[] | undefined) ??
+    fallbackInterventions;
+  const processingStats =
+    (overviewQuery.data?.processingStats as unknown as typeof fallbackProcessing | undefined) ??
+    fallbackProcessing;
+  const liveDbCounts = overviewQuery.data?.liveDbCounts;
+
+  const regionColumns: ColumnDef<RegionStatRow>[] = [
+    {
+      accessorKey: 'state',
+      header: 'State / Jurisdiction',
+      cell: ({ row }) => <span className="font-bold text-slate-900">{row.original.state}</span>,
+    },
+    {
+      accessorKey: 'institutions',
+      header: 'Institutions',
+      cell: ({ row }) => (
+        <span className="font-mono text-slate-800 tabular-nums">{row.original.institutions}</span>
+      ),
+    },
+    {
+      accessorKey: 'activeFDRs',
+      header: 'Active FDRs',
+      cell: ({ row }) => (
+        <span className="font-mono text-slate-800 tabular-nums">{row.original.activeFDRs}</span>
+      ),
+    },
+    {
+      accessorKey: 'totalValueCr',
+      header: 'Escrow Value (Cr)',
+      cell: ({ row }) => (
+        <span className="font-mono font-bold text-slate-900 tabular-nums">
+          ₹{row.original.totalValueCr} Cr
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'expiring30d',
+      header: 'Expiring <=30d',
+      cell: ({ row }) => (
+        <span className="font-mono font-bold text-rose-800 tabular-nums">{row.original.expiring30d}</span>
+      ),
+    },
+    {
+      accessorKey: 'openIssues',
+      header: 'Vigilance Holds',
+      cell: ({ row }) => <StatusBadge status={row.original.openIssues > 0 ? 'MAJOR' : 'PASS'} />,
+    },
+  ];
+
+  const interventionColumns: ColumnDef<InterventionRow>[] = [
+    {
+      accessorKey: 'id',
+      header: 'Case / Request ID',
+      cell: ({ row }) => (
+        <span className="font-mono text-xs font-bold text-emerald-900">{row.original.id}</span>
+      ),
+    },
+    {
+      accessorKey: 'institution',
+      header: 'Institution',
+      cell: ({ row }) => <span className="font-semibold text-slate-900">{row.original.institution}</span>,
+    },
+    {
+      accessorKey: 'amount',
+      header: 'Principal (INR)',
+      cell: ({ row }) => (
+        <span className="font-mono font-bold text-slate-900 tabular-nums">
+          ₹{row.original.amount.toLocaleString('en-IN')}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'reason',
+      header: 'Executive Directive Needed',
+      cell: ({ row }) => <span className="text-xs text-slate-700">{row.original.reason}</span>,
+    },
+    {
+      accessorKey: 'urgency',
+      header: 'Priority',
+      cell: ({ row }) => (
+        <StatusBadge
+          status={
+            row.original.urgency === 'HIGH' ? 'MAJOR' : row.original.urgency === 'MEDIUM' ? 'MEDIUM' : 'LOW'
+          }
+        />
+      ),
+    },
+    {
+      id: 'action',
+      header: 'Open',
+      enableSorting: false,
+      cell: ({ row }) => (
+        <Link
+          to={row.original.id.startsWith('SCR') ? `/scrutiny/cases/${row.original.id}` : '/clearance'}
+          className="btn-secondary min-h-[32px] px-3 py-1 text-xs"
+        >
+          Inspect
+        </Link>
+      ),
+    },
+  ];
 
   return (
-    <div className="page-content space-y-5">
-      {/* Title Bar (Finovate White Card) */}
-      <div className="card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="mx-auto max-w-[1400px] space-y-6 p-5 sm:p-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-              EXECUTIVE COMMAND CENTER
-            </span>
-            <span className="text-xs text-slate-500 font-mono">PAN-INDIA REGULATORY OVERSIGHT</span>
-          </div>
-          <h1 className="text-lg font-bold text-slate-900 mt-1">
-            Regulation Bureau Executive KPI & Portfolio Command
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-0.5 text-xs font-bold text-emerald-900">
+            <BarChart3 size={13} aria-hidden="true" />
+            <span>Regulation Bureau Command</span>
+          </span>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-slate-900">
+            National Deposit Surveillance &amp; Regional Risk Command
           </h1>
-          <p className="text-xs text-slate-500">
-            Real-time surveillance across 1,847 technical institutions and ₹3,247.2 Crore in security deposit obligations
+          <p className="mt-1 max-w-[68ch] text-sm text-slate-700">
+            Pan-India statutory deposit exposure, forensics pass rates, and Bureau intervention cases.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowExecutiveDossier(true)}
-            className="btn-primary text-xs flex items-center gap-1.5"
-          >
-            <Download size={14} />
-            <span>Generate Executive Dossier (PDF)</span>
-          </button>
-        </div>
+        <button type="button" onClick={() => setShowDossier(true)} className="btn-primary text-xs">
+          <FileText size={15} aria-hidden="true" />
+          <span>Generate National Bureau Dossier</span>
+        </button>
       </div>
 
-      <MockLabel text="All regional metrics and ingestion rates reflect synthetic national aggregates compiled from regional node replicas." />
+      <MockLabel text="Pan-India regional totals combine seeded institutional sample datasets with live PostgreSQL / SQLite counters reported in real time." />
 
-      {/* 5 KPI Cards Row */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      {liveDbCounts && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-2.5 font-mono text-xs font-semibold text-emerald-950">
+          <span>LIVE DB COUNTERS:</span>
+          <span>Instruments: {liveDbCounts.instruments}</span>
+          <span>• Open Scrutiny: {liveDbCounts.openScrutinyCases}</span>
+          <span>• Blocked Releases: {liveDbCounts.blockedClearances}</span>
+          <span>• Ledger Blocks: {liveDbCounts.auditBlocks}</span>
+        </div>
+      )}
+
+      {/* Executive KPIs */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label="Active Deposit Instruments"
-          value={kpis.active.toLocaleString('en-IN')}
-          sublabel="Secured under Joint RO Lien"
-          icon={<ShieldCheck size={18} />}
-          trend="+12% MoM"
+          label="Total National Escrow"
+          value={`₹${kpis.totalValueCr} Cr`}
+          sublabel={`${kpis.active} Active Encumbered FDRs`}
+          trend="Audited"
           trendColor="green"
-          borderAccent="#10B981"
+          icon={<IndianRupee size={16} />}
         />
         <StatCard
-          label="Expiring (Next 30 Days)"
-          value={kpis.expiringSoon}
-          sublabel="T-30 Automated notices active"
-          icon={<Clock size={18} />}
-          trend="Action Reqd"
-          trendColor="red"
-          borderAccent="#EF4444"
-        />
-        <StatCard
-          label="Under Scrutiny Queue"
+          label="Under Scrutiny Hold"
           value={kpis.underScrutiny}
-          sublabel="Discrepancy resolution pending"
-          icon={<AlertTriangle size={18} />}
-          trend="In SLA"
+          sublabel={`${kpis.blocked} blocked clearances awaiting cure`}
+          trend="Exception Watch"
           trendColor="amber"
-          borderAccent="#F59E0B"
+          icon={<AlertTriangle size={16} />}
         />
         <StatCard
-          label="Blocked Clearance Gates"
-          value={kpis.blocked}
-          sublabel="PGRC or Vigilance holds"
-          icon={<Lock size={18} />}
-          trend="Gated"
+          label="Expiring Within 30d"
+          value={kpis.expiringSoon}
+          sublabel="Renewal continuity alerts dispatched"
+          trend="T-30 Active"
           trendColor="red"
-          borderAccent="#991B1B"
+          icon={<Clock size={16} />}
         />
         <StatCard
           label="Released This FY"
-          value={kpis.releasedThisYear}
-          sublabel="Completed settlement NOCs"
-          icon={<CheckCircle2 size={18} />}
-          trend="₹412 Cr"
-          trendColor="green"
-          borderAccent="#059669"
+          value={`₹${kpis.releasedThisYear} Cr`}
+          sublabel={`Avg sanction cycle: ${kpis.avgProcessingDays} days`}
+          trend="5-Gate Cleared"
+          trendColor="blue"
+          icon={<ShieldCheck size={16} />}
         />
       </div>
 
-      {/* Main Two Column Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left Column (7 cols): Regional Table & Chart */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Regional Distribution Table */}
-          <div className="card shadow-sm">
-            <div className="p-4 border-b border-slate-200/80 flex items-center justify-between">
-              <div>
-                <h3 className="section-title">State-Wise Security Deposit Distribution</h3>
-                <p className="text-xs text-slate-500">
-                  {selectedState ? `Filtered by ${selectedState} • Click 'Show All' to reset` : 'Click any row to filter regional surveillance'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {selectedState && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedState(null)}
-                    className="text-xs text-emerald-700 font-bold hover:underline"
-                  >
-                    Show All States
-                  </button>
-                )}
-                <span className="text-xs font-mono text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 font-bold shadow-2xs">
-                  TOTAL: ₹3,247.2 Cr
-                </span>
-              </div>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>State / Zone</th>
-                    <th className="text-right">Institutions</th>
-                    <th className="text-right">Active FDRs</th>
-                    <th className="text-right">Total Value</th>
-                    <th className="text-center">Expiring ≤30d</th>
-                    <th className="text-center">Issues</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayedRegions.map((r) => {
-                    const isSelected = selectedState === r.state;
-                    return (
-                      <tr
-                        key={r.state}
-                        onClick={() => setSelectedState(isSelected ? null : r.state)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-emerald-50/70 font-semibold' : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <td className="font-semibold text-slate-900 flex items-center gap-2">
-                          <Building size={14} className="text-[#10B981]" />
-                          <span>{r.state}</span>
-                        </td>
-                        <td className="text-right font-mono text-slate-700">{r.institutions}</td>
-                        <td className="text-right font-mono text-slate-800 font-medium">{r.activeFDRs}</td>
-                        <td className="text-right font-mono font-bold text-slate-900">₹{r.totalValueCr} Cr</td>
-                        <td className="text-center">
-                          {r.expiring30d > 0 ? (
-                            <span className="text-rose-700 font-bold bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-full text-[11px] font-mono">
-                              {r.expiring30d}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400 text-xs font-mono">0</span>
-                          )}
-                        </td>
-                        <td className="text-center">
-                          {r.openIssues > 0 ? (
-                            <span className="text-amber-800 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full text-[11px] font-mono">
-                              {r.openIssues}
-                            </span>
-                          ) : (
-                            <span className="text-emerald-700 text-xs font-mono font-bold">✓ 0</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+      {/* Charts Grid */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <section aria-labelledby="chart-monthly-heading" className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 id="chart-monthly-heading" className="text-base font-bold text-slate-900">
+              12-Month Deposit Submission vs Encumbrance Release
+            </h2>
+            <Activity size={16} className="text-emerald-800" aria-hidden="true" />
           </div>
-
-          {/* Monthly Submissions vs Releases Chart */}
-          <div className="card p-5 space-y-4 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div>
-                <h3 className="section-title">Monthly Deposit Ingress vs Settlement NOC Release</h3>
-                <p className="text-xs text-slate-500">12-month trailing volume trends across all regional offices</p>
-              </div>
-              <div className="flex items-center gap-3 text-xs">
-                <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-slate-900 inline-block" /> Submissions
-                </span>
-                <span className="flex items-center gap-1.5 text-slate-700 font-medium">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#10B981] inline-block" /> Releases
-                </span>
-              </div>
-            </div>
-
-            <div className="h-60 w-full pt-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
-                  <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <YAxis tick={{ fontSize: 11, fill: '#64748B' }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0F172A', borderRadius: '12px', border: 'none', color: '#fff', fontSize: '11px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                  />
-                  <Bar dataKey="submitted" name="FDR Ingress" fill="#0F172A" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="released" name="NOC Releases" fill="#10B981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthlyData} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="month" tick={{ fill: '#334155', fontSize: 12 }} />
+                <YAxis tick={{ fill: '#334155', fontSize: 12 }} />
+                <Tooltip />
+                <Area
+                  type="monotone"
+                  dataKey="submitted"
+                  name="Submitted"
+                  stroke="#047857"
+                  fill="#D1FAE5"
+                  strokeWidth={2}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="released"
+                  name="Released"
+                  stroke="#0F172A"
+                  fill="#E2E8F0"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
           </div>
-        </div>
+        </section>
 
-        {/* Right Column (5 cols): Interventions & Engine Efficiency */}
-        <div className="lg:col-span-5 space-y-4">
-          {/* Executive Intervention Queue */}
-          <div className="card shadow-sm">
-            <div className="p-4 border-b border-slate-200/80 flex items-center justify-between">
-              <div>
-                <h3 className="section-title">Bureau Head Intervention Queue</h3>
-                <p className="text-xs text-slate-500">Escalated cases requiring statutory executive sign-off</p>
-              </div>
-              <span className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
-                {interventionCases.length} Escalations
-              </span>
-            </div>
-
-            <div className="divide-y divide-slate-100 text-xs">
-              {interventionCases.map((c) => (
-                <div key={c.id} className="p-4 hover:bg-slate-50 transition-colors space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-slate-900">{c.id}</span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        c.urgency === 'HIGH'
-                          ? 'bg-rose-100 text-rose-800'
-                          : c.urgency === 'MEDIUM'
-                          ? 'bg-amber-100 text-amber-800'
-                          : 'bg-blue-100 text-blue-800'
-                      }`}
-                    >
-                      {c.urgency} URGENCY
-                    </span>
-                  </div>
-                  <div className="font-semibold text-slate-900">{c.institution}</div>
-                  <div className="text-xs text-slate-600 leading-relaxed">{c.reason}</div>
-                  <div className="flex items-center justify-between pt-1.5">
-                    <span className="text-xs font-mono text-slate-700 font-bold">
-                      Principal: ₹{c.amount.toLocaleString('en-IN')}
-                    </span>
-                    <Link
-                      to={c.id.startsWith('REL') ? '/clearance' : `/scrutiny/cases/${c.id}`}
-                      className="text-xs font-bold text-[#10B981] hover:underline flex items-center gap-1"
-                    >
-                      <span>Review Dossier</span>
-                      <ExternalLink size={12} />
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
+        <section aria-labelledby="chart-region-heading" className="card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 id="chart-region-heading" className="text-base font-bold text-slate-900">
+              State-Wise Principal Deposit Corpus (INR Crore)
+            </h2>
+            <BarChart3 size={16} className="text-emerald-800" aria-hidden="true" />
           </div>
-
-          {/* Engine Processing Efficiency */}
-          <div className="card p-4 space-y-3.5 shadow-sm">
-            <div className="pb-2 border-b border-slate-200">
-              <h3 className="section-title">Automated Verification Pass Rates</h3>
-              <p className="text-xs text-slate-500">Performance metrics across 1,842 processed instruments</p>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              {processingStats.map((stat, idx) => (
-                <div key={idx} className="space-y-1.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium text-slate-800">{stat.checkType}</span>
-                    <span className="font-mono text-slate-500">{stat.passRate}% Pass • {stat.avgMs}ms</span>
-                  </div>
-                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden flex">
-                    <div className="bg-[#10B981] h-full" style={{ width: `${stat.passRate}%` }} />
-                    <div className="bg-rose-500 h-full" style={{ width: `${stat.failRate}%` }} />
-                    <div className="bg-slate-300 h-full" style={{ width: `${stat.unknownRate}%` }} />
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={regionStats} margin={{ top: 8, right: 12, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="state" tick={{ fill: '#334155', fontSize: 11 }} />
+                <YAxis tick={{ fill: '#334155', fontSize: 12 }} />
+                <Tooltip />
+                <Bar dataKey="totalValueCr" name="Corpus (₹ Cr)" fill="#047857" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
-        </div>
+        </section>
       </div>
 
-      {/* EXECUTIVE COMPLIANCE DOSSIER MODAL (Official Document) */}
-      {showExecutiveDossier && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-3xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-start justify-between pb-3 border-b border-slate-200">
-              <div className="flex items-center gap-3">
-                <AicteEmblem className="h-10 w-auto" />
-                <div>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 uppercase tracking-wider">
-                    ALL INDIA COUNCIL FOR TECHNICAL EDUCATION • REGULATION BUREAU
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900 mt-1">
-                    National Fixed Deposit Security Deposit Compliance Audit Report
-                  </h3>
-                  <div className="text-[11px] text-slate-500 font-mono">
-                    REPORT REF: AICTE/REG/EXEC/2024/PAN-INDIA-01
-                  </div>
-                </div>
+      {/* Forensics Pipeline Benchmark Summary */}
+      <section aria-labelledby="pipeline-bench-heading" className="card p-5 space-y-3">
+        <h2 id="pipeline-bench-heading" className="text-base font-bold text-slate-900">
+          Verification Subsystem Yield &amp; Latency Telemetry
+        </h2>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+          {processingStats.map((ps) => (
+            <div
+              key={String(ps.checkType)}
+              className="rounded-xl border border-slate-200 bg-[#F8FAF9] p-3.5 text-xs space-y-1.5"
+            >
+              <div className="font-bold text-slate-900">{String(ps.checkType)}</div>
+              <div className="font-mono text-emerald-900 font-bold">Pass Rate: {String(ps.passRate)}%</div>
+              <div className="font-mono text-slate-600">
+                Fail: {String(ps.failRate)}% • Unknown: {String(ps.unknownRate)}%
               </div>
-              <button
-                type="button"
-                onClick={() => setShowExecutiveDossier(false)}
-                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 transition-colors"
-              >
-                <X size={18} />
-              </button>
+              <div className="font-mono text-slate-700">Avg Latency: {String(ps.avgMs)} ms</div>
             </div>
+          ))}
+        </div>
+      </section>
 
-            {/* Dossier Document Body */}
-            <div className="bg-gradient-to-b from-slate-50 to-white border border-slate-300 rounded-2xl p-6 space-y-4 text-xs shadow-xs">
-              <div className="border-b border-slate-200 pb-3 text-xs flex justify-between text-slate-700">
-                <div>
-                  <strong>REPORTING PERIOD:</strong> FY 2024–25 (Q3 Snapshot)<br />
-                  <strong>COMPILED BY:</strong> Dr. Krishnamurthy Iyer, Head, Regulation Bureau
-                </div>
-                <div className="text-right">
-                  <strong>COVERAGE:</strong> 1,847 Approved Institutions<br />
-                  <strong>TOTAL ESCROW VALUE:</strong> ₹3,247.20 Crore
-                </div>
-              </div>
+      <section aria-labelledby="interventions-heading" className="space-y-3">
+        <h2 id="interventions-heading" className="text-base font-bold text-slate-900">
+          Priority Bureau Interventions &amp; Sanctions Pending
+        </h2>
+        <DataTable
+          data={interventionCases}
+          columns={interventionColumns}
+          caption="Priority Bureau Interventions"
+        />
+      </section>
 
-              {/* National Summary Table */}
-              <div className="space-y-2">
-                <div className="font-bold text-slate-900 uppercase text-xs">1. National Aggregate Portfolio Status</div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-4 rounded-xl border border-slate-200 text-center shadow-2xs">
-                  <div>
-                    <div className="text-slate-500 text-xs">Active FDR Value</div>
-                    <div className="font-mono font-bold text-base text-slate-900">₹3,247.2 Cr</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500 text-xs">Released This FY</div>
-                    <div className="font-mono font-bold text-base text-emerald-700">₹412.8 Cr</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500 text-xs">Expiring (Next 30d)</div>
-                    <div className="font-mono font-bold text-base text-rose-700">89 Instruments</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500 text-xs">Discrepancy Rate</div>
-                    <div className="font-mono font-bold text-base text-amber-700">1.84%</div>
-                  </div>
-                </div>
-              </div>
+      <section aria-labelledby="state-matrix-heading" className="space-y-3">
+        <h2 id="state-matrix-heading" className="text-base font-bold text-slate-900">
+          State-Wise Exposure &amp; Vigilance Matrix
+        </h2>
+        <DataTable
+          data={regionStats}
+          columns={regionColumns}
+          caption="State-Wise Statutory Exposure Matrix"
+        />
+      </section>
 
-              {/* Zone Risk Breakdown */}
-              <div className="space-y-2">
-                <div className="font-bold text-slate-900 uppercase text-xs">2. Regional Exposure & Compliance Matrix</div>
-                <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
-                  <table className="w-full text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200">
-                      <tr>
-                        <th className="p-2 text-left text-slate-500 font-semibold">Zone / State</th>
-                        <th className="p-2 text-right text-slate-500 font-semibold">Institutions</th>
-                        <th className="p-2 text-right text-slate-500 font-semibold">Total Principal</th>
-                        <th className="p-2 text-center text-slate-500 font-semibold">T-30 Alerts</th>
-                        <th className="p-2 text-center text-slate-500 font-semibold">Vigilance Holds</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-mono">
-                      {regionStats.slice(0, 5).map((r) => (
-                        <tr key={r.state} className="hover:bg-slate-50/60">
-                          <td className="p-2 font-sans font-semibold text-slate-800">{r.state}</td>
-                          <td className="p-2 text-right text-slate-700">{r.institutions}</td>
-                          <td className="p-2 text-right font-bold text-slate-900">₹{r.totalValueCr} Cr</td>
-                          <td className="p-2 text-center text-rose-700 font-semibold">{r.expiring30d}</td>
-                          <td className="p-2 text-center text-slate-700">{r.openIssues}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
-                <div>
-                  Certified for submission to Member Secretary, AICTE & Ministry of Education.<br />
-                  Generated via Secure Stack Autonomous Audit Engine.
-                </div>
-                <div className="text-right font-mono font-bold text-emerald-700">
-                  DIGITALLY CERTIFIED BY REGULATION BUREAU
-                </div>
-              </div>
+      {/* Executive Dossier Modal */}
+      <ModalDialog
+        open={showDossier}
+        onOpenChange={setShowDossier}
+        title="National Bureau Surveillance Dossier (FY 2024–25)"
+        description="Compiled for Member Secretary, AICTE & Ministry of Education"
+        maxWidthClass="max-w-2xl"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-4 text-center">
+            <div>
+              <div className="text-slate-600">Active Escrow</div>
+              <div className="font-mono text-sm font-bold text-slate-900">₹{kpis.totalValueCr} Cr</div>
             </div>
-
-            {/* Modal Actions */}
-            <div className="flex items-center justify-between pt-2">
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="btn-secondary text-xs flex items-center gap-1.5"
-              >
-                <Printer size={13} />
-                <span>Print Official Dossier</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowExecutiveDossier(false)}
-                className="btn-primary text-xs"
-              >
-                Done
-              </button>
+            <div>
+              <div className="text-slate-600">Released FY</div>
+              <div className="font-mono text-sm font-bold text-emerald-900">₹{kpis.releasedThisYear} Cr</div>
+            </div>
+            <div>
+              <div className="text-slate-600">Expiring 30d</div>
+              <div className="font-mono text-sm font-bold text-rose-800">{kpis.expiringSoon}</div>
+            </div>
+            <div>
+              <div className="text-slate-600">Scrutiny Queue</div>
+              <div className="font-mono text-sm font-bold text-amber-900">{kpis.underScrutiny}</div>
             </div>
           </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onClick={() => window.print()} className="btn-secondary text-xs">
+              <Printer size={14} aria-hidden="true" />
+              <span>Print Dossier</span>
+            </button>
+            <button type="button" onClick={() => setShowDossier(false)} className="btn-primary text-xs">
+              Close
+            </button>
+          </div>
         </div>
-      )}
+      </ModalDialog>
     </div>
   );
 }

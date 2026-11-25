@@ -1,0 +1,2 @@
+# Historical commit f47711b3 contained placeholder POSTGRES_PASSWORD=local_only_change_me in .env.example (subsequently removed)
+f47711b3ddc081ad857934dc27faa4bde6f514c1:.env.example:generic-password:9

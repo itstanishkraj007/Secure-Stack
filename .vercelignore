@@ -1,0 +1,19 @@
+# Deploy only the React/Vite frontend to Vercel; backend & DB run exclusively on AWS
+api/
+backend/
+benchmarks/
+infra/
+docs/
+prompts/
+docker-compose.yml
+.github/
+.git/
+**/.venv/
+**/node_modules/
+**/.terraform/
+**/target/
+*.tfstate*
+*.db*
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/

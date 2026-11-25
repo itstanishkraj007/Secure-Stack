@@ -1,5 +1,23 @@
-export type LifecycleStatus = 'DRAFT' | 'SUBMITTED' | 'UNDER_SCRUTINY' | 'VERIFIED' | 'ACTIVE' | 'EXPIRING_SOON' | 'MATURED' | 'RELEASED' | 'REJECTED' | 'LOCKED';
-export type CheckStatus = 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'UNKNOWN' | 'NOT_CHECKED' | 'NOT_APPLICABLE' | 'ERROR' | 'HEURISTIC';
+export type LifecycleStatus =
+  | 'DRAFT'
+  | 'SUBMITTED'
+  | 'UNDER_SCRUTINY'
+  | 'VERIFIED'
+  | 'ACTIVE'
+  | 'EXPIRING_SOON'
+  | 'MATURED'
+  | 'RELEASED'
+  | 'REJECTED'
+  | 'LOCKED';
+export type CheckStatus =
+  | 'PASS'
+  | 'FAIL'
+  | 'INCONCLUSIVE'
+  | 'UNKNOWN'
+  | 'NOT_CHECKED'
+  | 'NOT_APPLICABLE'
+  | 'ERROR'
+  | 'HEURISTIC';
 export type GateStatus = 'CLEARED' | 'PENDING' | 'ON_HOLD' | 'REJECTED' | 'NOT_STARTED';
 export type ScrutinyStatus = 'OPEN' | 'IN_PROGRESS' | 'HOLD' | 'RESOLVED' | 'ESCALATED';
 export type Severity = 'CRITICAL' | 'MAJOR' | 'MEDIUM' | 'LOW' | 'INFO';
@@ -25,6 +43,11 @@ export interface Instrument {
   parentInstrumentId?: string;
   region: string;
   state: string;
+  programCategory?: string;
+  landTenure?: string;
+  continuityGapDays?: number;
+  aaConsentStatus?: string;
+  aaConsentHandle?: string | null;
 }
 
 export interface TripleSourceField {
