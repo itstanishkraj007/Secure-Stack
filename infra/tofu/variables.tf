@@ -13,7 +13,7 @@ variable "project_name" {
 variable "allowed_origins" {
   type        = string
   description = "Comma-separated CORS allowed origins for FastAPI."
-  default     = "https://secure-stack-portal.vercel.app,https://secure-stack-aicte.vercel.app,http://localhost:5173,http://127.0.0.1:4173"
+  default     = "https://secure-stack-portal.vercel.app,https://secure-stack-aicte.vercel.app,https://aicte-sdms-portal.vercel.app,http://localhost:5173,http://127.0.0.1:4173"
 }
 
 variable "bedrock_model_id" {
