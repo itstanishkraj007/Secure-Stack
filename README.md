@@ -8,7 +8,7 @@
 > **Smart India Hackathon 2026 Submission — Problem ID 26265**  
 > **All India Council for Technical Education (AICTE)** • Ministry of Education, Government of India  
 > **Frontend (Vercel):** <https://secure-stack-portal.vercel.app>  
-> **AWS API HTTPS Endpoint (`ap-southeast-2`):** <https://d2k9838do3f5lk.cloudfront.net>
+> **AWS API HTTPS Endpoint (`ap-southeast-2`):** <https://d2jiso5yqai6o3.cloudfront.net>
 
 ---
 

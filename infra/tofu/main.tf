@@ -93,6 +93,7 @@ resource "aws_s3_bucket_cors_configuration" "vault" {
     allowed_methods = ["GET", "HEAD", "PUT", "POST"]
     allowed_origins = [
       "https://secure-stack-portal.vercel.app",
+      "https://secure-stack-aicte.vercel.app",
       "http://localhost:5173",
       "http://127.0.0.1:4173",
     ]
